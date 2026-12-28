@@ -43,7 +43,8 @@ two-machine Tailscale loss, delay, outage, and live-capture checks. See
 [the adaptive streaming guide](docs/adaptive.md).
 
 On Windows, screen capture, transport, software H.264, sessions, and the receiver
-build and pass their tests in CI. Hardware codecs are missing, and nothing has run
+build and pass their tests in CI, which also streams between Windows and Linux in
+both directions. Hardware codecs are missing, and nothing has run
 on a Windows PC with a monitor and GPU, so milestones 8 through 11 stay open. See
 [the Windows guide](docs/windows.md). Milestone 12 keeps Tailscale for internet
 transport and adds authenticated sessions and recovery. See
