@@ -62,7 +62,7 @@ reports and applies these rules:
 - Reduce the current target by 25% when observed packet loss reaches 2%, frame
   loss reaches 5%, corruption increases, or RTT rises more than 50 ms above
   the session minimum. Reductions are at least 500 ms apart.
-- Increase by 64 kbps after four consecutive reports below those thresholds
+- Increase by 64 kbps, or by one sixteenth of the target if that is more, after four consecutive reports below those thresholds
   with completed frames, at least one second after the last change.
 - When feedback is absent for one second, reduce by 25%, at most once per
   second. This also covers total loss before any report arrives.
