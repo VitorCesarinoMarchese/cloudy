@@ -137,3 +137,8 @@ sender reports receiver loss, throughput, application RTT, and bitrate changes.
 The existing H.264 clients reply automatically. Adaptive mode currently requires
 the software encoder. See [usage and local verification](docs/adaptive.md), and
 [bandwidth changes and packet pacing](docs/bandwidth.md).
+
+## License
+
+[MIT](LICENSE). The libraries that L.A.R.P. links to have their own licenses; FFmpeg
+builds with `libx264` are covered by the GPL.
