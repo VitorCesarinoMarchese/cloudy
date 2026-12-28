@@ -1,0 +1,34 @@
+NVIDIA recheck, 2026-12-28, source commit 677b7d9
+GPU: GTX 1660 Ti. Driver: 620.85.02 (open kernel module). CUDA build ID: 66a5bac8a1d2d58969b51da8a4a3e6aa49cd6a9b
+glibc 2.44+r83+g625054f30f0e-1, gcc 16.2.1+r23+gd564253eb6c8-1, ffmpeg 2:9.1-2
+Builds: Debug with LARP_SANITIZE=ON and Release, both with LARP_TEST_NVIDIA=ON
+
+ASAN_OPTIONS=detect_leaks=1:protect_shadow_gap=0
+  larp-cuda-init                 exit 1   183 bytes,  4 allocations
+  larp-nvenc-sessions 1          exit 1   279 bytes,  6 allocations
+  larp-nvenc-sessions 10         exit 1  1143 bytes, 24 allocations
+  larp-nvenc-sessions 10 hold    exit 1   279 bytes,  6 allocations
+  larp-nvenc-sessions 10 drain   exit 1  1143 bytes, 24 allocations
+  nvidia_profiles.py original    exit 1   183 bytes,  4 allocations
+  nvidia_profiles.py filtered    exit 0   no reported leak
+  nvidia_profiles.py minimal     exit 1   183 bytes,  4 allocations
+  nvidia_profiles.py renamed     exit 0   no reported leak
+
+ctest -L nvidia, sanitizers: 0 of 5 passed, every failure is a leak report
+  nvenc                          279 bytes, 6 allocations
+  nvdec                          231 bytes, 5 allocations
+  nvidia-roundtrip               279 bytes, 6 allocations
+  nvidia-loss (host)             279 bytes, 6 allocations
+  nvidia-client (host)           279 bytes, 6 allocations
+  C++ test records parsed: 19. 14 have a libcuda frame. The other 5 are the
+  48-byte pthread_cond_broadcast allocations called from an unloaded library.
+  No record contains a L.A.R.P. frame.
+  The two Python tests stop at the first leaking process, so their client
+  processes were not checked in this run.
+
+ctest -L nvidia, Release:        5 of 5 passed
+ctest -LE nvidia, sanitizers:   26 of 26 passed
+ctest -LE nvidia, Release:      26 of 26 passed
+
+larp-codec-bench 3000 nvidia nvidia      encode 1112 us, decode 1318 us mean
+larp-codec-bench 3000 (software)         encode  963 us, decode  858 us mean

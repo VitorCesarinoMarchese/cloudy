@@ -129,3 +129,22 @@ failure outside L.A.R.P.'s codec implementation. Encoder tests report the
 existing 279-byte, six-allocation total. No desktop capture, driver changes,
 profile changes, or sanitizer suppressions were used. Milestone 5 remains
 blocked by the vendor lifecycle leaks.
+
+## Driver 620.85.02 recheck on 2026-12-28
+
+The second Linux machine now runs driver 620.85.02 with the same GTX 1660 Ti.
+Every probe leaks exactly what it leaked on 615.71.09: 183 bytes for `cuInit`,
+279 for one empty session, 1,143 for ten, 279 for ten with the library held,
+and 1,143 for ten drained. The four profile comparisons also match. The newer
+driver does not fix either cause.
+
+This run also compared L.A.R.P.'s own hardware tests with the empty probes.
+`nvenc` encodes over 1,000 frames and leaks 279 bytes, the same as a probe
+that never submits a frame. `nvdec` leaks 231 bytes, which is the `cuInit`
+total plus one 48-byte condition variable. No leak record in the C++ hardware
+tests contains a L.A.R.P. frame. This is evidence that the codec backends add no
+leak of their own, within what LeakSanitizer can detect.
+
+All 5 hardware tests pass in Release, and all 26 other tests pass in both
+builds. The 5 hardware tests still fail under LeakSanitizer, and no suppression
+was added. See the [log](../benchmarks/results/nvidia-recheck-2026-12-28.log).
