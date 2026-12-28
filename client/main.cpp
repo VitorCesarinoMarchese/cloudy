@@ -22,16 +22,14 @@ int main(int argc, char **argv) {
         const bool h264_mode = mode == "--h264" || mode == "--view-h264";
         const auto backend =
             h264_mode ? larp::take_codec_option(argc, argv) : larp::CodecBackend::software;
-        if (backend == larp::CodecBackend::vaapi)
-            throw std::invalid_argument("VAAPI only encodes; receive with software or nvidia");
         const bool raw_mode = h264_mode || mode == "--raw" || mode == "--view-raw";
         const int required = raw_mode ? (view_mode ? 5 : 6) : 4;
         if (argc != required && argc != required + 1) {
             std::cerr << "Usage: larp-client BIND_IPv4 PORT SECONDS [FRAME_TIMEOUT_MS]\n"
                          "       larp-client --raw|--h264 BIND_IPv4 PORT SECONDS OUTPUT.ppm "
-                         "[FRAME_TIMEOUT_MS] [--codec software|nvidia]\n"
+                         "[FRAME_TIMEOUT_MS] [--codec software|nvidia|vaapi]\n"
                          "       larp-client --view-raw|--view-h264 BIND_IPv4 PORT SECONDS "
-                         "[FRAME_TIMEOUT_MS] [--codec software|nvidia]\n"
+                         "[FRAME_TIMEOUT_MS] [--codec software|nvidia|vaapi]\n"
                          "       Secure modes also require --key-file PATH --peer IPv4\n";
             return 1;
         }

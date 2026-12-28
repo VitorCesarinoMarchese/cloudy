@@ -134,7 +134,7 @@ The milestone-three capture and raw-preview commands are described in [the captu
 
 The `--h264` host mode captures the screen and streams it at up to 1920×1080 and 60 FPS. The client shows it with `--view-h264` or saves a snapshot with `--h264`. See [full-resolution streaming](docs/streaming.md) for the options, loss recovery, and measured cost, and [the software H.264 guide](docs/software-h264.md) for the codec format and the original Tailscale results.
 
-Add `--codec vaapi` to encode on an Intel or AMD GPU without copying the screen through the CPU. A live 1080p stream at 30 FPS then used 3.7% of one core on an i5-1235U laptop. See [the VAAPI guide](docs/vaapi.md).
+Add `--codec vaapi` to encode on an Intel or AMD GPU without copying the screen through the CPU. A live 1080p stream at 30 FPS then used 3.7% of one core on an i5-1235U laptop. The receiver accepts it too, to decode on the GPU. See [the VAAPI guide](docs/vaapi.md).
 
 ## Adaptive software streaming
 

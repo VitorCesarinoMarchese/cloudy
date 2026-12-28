@@ -1,17 +1,18 @@
-# VAAPI hardware encoding
+# VAAPI hardware encoding and decoding
 
-`--codec vaapi` encodes H.264 on Intel and AMD GPUs through VAAPI. With screen
-capture, the picture never passes through the CPU: the compositor renders into a
+`--codec vaapi` encodes or decodes H.264 on Intel and AMD GPUs through VAAPI. With
+screen capture, the picture never passes through the CPU: the compositor renders into a
 GPU buffer, and the GPU converts, scales, and encodes it.
 
 ```sh
-./build-release/larp-client --view-h264 127.0.0.1 5000 60
+./build-release/larp-client --view-h264 127.0.0.1 5000 60 --codec vaapi
 ./build-release/larp-host --h264 127.0.0.1 5000 30 30 --codec vaapi --adaptive 8000
 ```
 
 It needs libva, a driver with H.264 encoding, and FFmpeg with `h264_vaapi`.
 `vainfo` should list `VAEntrypointEncSlice` or `VAEntrypointEncSliceLP` for H.264.
-Build with `-DLARP_VAAPI=OFF` to leave it out. Decoding still uses the CPU.
+Decoding also needs `VAEntrypointVLD`. Build with `-DLARP_VAAPI=OFF` to leave the
+encoder out. Sender and receiver choose their codecs separately.
 
 ## How it works
 
@@ -51,10 +52,40 @@ gets that short, and `vaapi-import` checks the sharpness at 60 FPS and at 2,000 
 At fixed quality the low-power encoder can spend more on a smooth, still picture:
 5.4 KB per repeat instead of 2.1 KB in one test. With `--adaptive` it sends 88 bytes.
 
+## Decoding
+
+The receiver decodes on the CPU unless it gets `--codec vaapi`. The GPU then decodes
+the picture, and LARP copies it back to memory for the window to upload.
+
+1920×1080 on an i5-1235U, offscreen window, synthetic noise requested at 60 FPS. The
+sender could not generate it that fast, so "shown" is out of what arrived in 7 seconds.
+CPU time is the receiver's whole process:
+
+| Stream | Decoder | Shown | Lost | Decode | CPU time |
+| --- | --- | ---: | ---: | ---: | ---: |
+| VAAPI, 8,000 kbps | CPU | 225 | 0 | 5.3 ms | 1.40 s |
+| VAAPI, 8,000 kbps | VAAPI | 233 | 0 | 3.0 ms | 0.74 s |
+| Software, 8,000 kbps | CPU | 337 | 0 | 1.2 ms | 0.66 s |
+| Software, 8,000 kbps | VAAPI | 333 | 1 | 3.3 ms | 1.06 s |
+| Software, fixed quality | CPU | 249 | 0 | 12.3 ms | 3.42 s |
+| Software, fixed quality | VAAPI | 256 | 0 | 5.0 ms | 1.27 s |
+
+So use it for streams from a GPU encoder or with a high bitrate. A small software
+stream is cheaper on the CPU, which is why the CPU stays the default. These are single
+runs; repeat them with `larp-client --view-h264` and `larp-host --h264-synthetic`.
+
+## Entropy coding
+
+With `--adaptive`, the encoder uses CABAC, which fits more detail into the bitrate. At
+fixed quality nothing limits the bitrate, and CABAC took a CPU decoder 114 ms per frame
+of 1920×1080 noise: it showed 33 of 150 frames at 30 FPS. Fixed quality now uses CAVLC.
+It showed 142 of 150 at 10 ms per frame, for 13% more data at the same PSNR on
+scrolling text. At 60 FPS that noise is still too much for the CPU (68 of 300 shown);
+decode it with VAAPI or limit it with `--adaptive`.
+
 ## Measurements
 
 These predate low-power encoding.
-
 
 On an Intel i5-1235U laptop, a live 1920×1080 monitor at 30 FPS and 8,000 kbps for
 20 seconds used 3.7% of one core on the sender. All 590 captured frames were
@@ -62,8 +93,8 @@ presented, with no loss or corruption. Average video bitrate was 4.3 Mbps, and
 encoding took 5.8 ms, nearly all of it waiting for the GPU. See the
 [log](../benchmarks/results/vaapi-live-capture-laptop.log).
 
-The stream uses CABAC, which costs the CPU decoder more: 2.9 ms per frame in that
-run.
+With `--adaptive` the stream uses CABAC, which costs the CPU decoder more:
+2.9 ms per frame in that run.
 
 ## Tests
 
@@ -73,8 +104,10 @@ cmake --build build-release -j2
 ctest --test-dir build-release -L vaapi --output-on-failure
 ```
 
-`vaapi` runs the full codec test. `vaapi-import` encodes real GPU buffers and checks
-colors, cropping, scaling, and repetition. Both pass on the laptop above in Release
+`vaapi`, `vaapi-decode`, and `vaapi-roundtrip` run the full codec test with the GPU as
+encoder, decoder, and both. `vaapi-loss` and `vaapi-client` stream through it.
+`vaapi-import` encodes real GPU buffers and checks colors, cropping, scaling, and
+repetition. All pass on the laptop above in Release
 and with AddressSanitizer, LeakSanitizer, and UndefinedBehaviorSanitizer. CI has no
 GPU and only compiles this code.
 
