@@ -4,6 +4,7 @@
 #ifdef CLOUDY_CAPTURE
 #include "host/capture_main.hpp"
 #endif
+#include "platform/timer.hpp"
 #include "platform/udp.hpp"
 #include "protocol/packet.hpp"
 #include "transport/session.hpp"
@@ -16,6 +17,7 @@
 int main(int argc, char **argv) {
     try {
         cloudy::take_stop_on_eof(argc, argv);
+        const cloudy::TimerResolution timer_resolution;
         const auto network = cloudy::take_network_options(argc, argv, cloudy::SessionRole::sender);
         if (argc > 1 && std::string_view(argv[1]) == "--h264-synthetic")
             return h264_synthetic_main(argc, argv, network);

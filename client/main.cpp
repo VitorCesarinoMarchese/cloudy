@@ -3,6 +3,7 @@
 #include "common/parent.hpp"
 #include "common/runtime.hpp"
 #include "media/raw_frame.hpp"
+#include "platform/timer.hpp"
 #include "platform/udp.hpp"
 #include "protocol/feedback.hpp"
 #include "transport/reassembly.hpp"
@@ -21,6 +22,7 @@
 int main(int argc, char **argv) {
     try {
         cloudy::take_stop_on_eof(argc, argv);
+        const cloudy::TimerResolution timer_resolution;
         const auto network = cloudy::take_network_options(argc, argv, cloudy::SessionRole::receiver);
         const std::string_view mode = argc > 1 ? argv[1] : "";
         const bool pipe_mode = mode == "--pipe-h264";
