@@ -1,5 +1,7 @@
 # L.A.R.P.
 
+[![CI](https://github.com/VitorCesarinoMarchese/larp/actions/workflows/ci.yml/badge.svg)](https://github.com/VitorCesarinoMarchese/larp/actions/workflows/ci.yml)
+
 Low-latency Adaptive Remote Protocol. Transports synthetic frames and PipeWire screen previews over UDP on Linux, encodes and decodes H.264 in software, presents live video, and adapts bitrate using receiver feedback.
 
 ## Milestone status
@@ -113,7 +115,7 @@ To use a 50 ms expiry deadline, pass the optional fifth client argument:
 Run the controlled impairment check against an existing remote build:
 
 ```sh
-python3 tests/tailscale_impairment.py receiver-host /tmp/larp-m2.JcrIW0/build 192.0.2.10
+python3 tests/tailscale_impairment.py receiver-host /path/to/remote/build 192.0.2.10
 ```
 
 The check sends reordered and duplicate packets, omits a packet and a whole frame, waits for expiry, and then sends a late packet followed by a usable frame. It expects three validated frames, one expiry, one replacement, one skipped frame, 20% observed packet loss, and 50% frame loss. Additional network loss can fail this acceptance check. Unit tests verify exact deadlines without wall-clock sleeps.
