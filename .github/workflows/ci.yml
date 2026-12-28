@@ -1,0 +1,48 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    name: Linux ${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    # Debian 13 packages SDL3; the runner image does not.
+    container: debian:trixie-slim
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Release
+            options: -DCMAKE_BUILD_TYPE=Release
+          - name: sanitizers
+            options: -DCMAKE_BUILD_TYPE=Debug -DLARP_SANITIZE=ON
+          - name: transport only
+            options: -DCMAKE_BUILD_TYPE=Release -DLARP_CAPTURE=OFF -DLARP_RENDER=OFF
+    steps:
+      - name: Install dependencies
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            ca-certificates cmake ffmpeg g++ git libavcodec-dev libavutil-dev \
+            libglib2.0-dev libpipewire-0.3-dev libsdl3-dev libsodium-dev \
+            libswscale-dev ninja-build pipewire-bin pkg-config python3
+      - uses: actions/checkout@v7
+      - name: Build
+        run: |
+          cmake -S . -B build -G Ninja ${{ matrix.options }}
+          cmake --build build
+      - name: Test
+        env:
+          ASAN_OPTIONS: detect_leaks=1
+        run: ctest --test-dir build --output-on-failure
