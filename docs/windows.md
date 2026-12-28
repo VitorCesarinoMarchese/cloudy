@@ -35,7 +35,7 @@ shell, which has the needed DLLs on its path.
 CI runs every test on GitHub's Windows Server 2025 machines, in Release and with
 AddressSanitizer and UndefinedBehaviorSanitizer. LeakSanitizer does not support
 Windows. Instead, `windows-resources` repeats the life cycle of sockets, key files,
-and codecs, and fails if handles stay open or memory keeps growing.
+and codecs, and fails if handles or live heap allocations keep growing.
 
 Not tested:
 
