@@ -3,12 +3,13 @@ import argparse
 import os
 import pathlib
 import re
-import selectors
 import socket
 import struct
 import subprocess
 import tempfile
 import time
+
+from support import read_line
 
 HEADER = struct.Struct('!IHQIIQI')
 
@@ -73,10 +74,7 @@ def run(build, desktop):
             [str(build / 'larp-client'), '--view-h264', '127.0.0.1', '0', '3', '50'],
             stdout=subprocess.PIPE, stderr=errors, text=True, env=environment)
         try:
-            with selectors.DefaultSelector() as ready:
-                ready.register(client.stdout, selectors.EVENT_READ)
-                require(bool(ready.select(timeout=5)), 'receiver readiness timed out')
-            line = client.stdout.readline()
+            line = read_line(client.stdout, 5)
             require(line.startswith('Listening: '), f'receiver did not start: {line}')
             destination = ('127.0.0.1', int(line.split()[-1]))
             with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sender:

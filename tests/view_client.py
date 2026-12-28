@@ -1,12 +1,13 @@
 import os
 import pathlib
 import re
-import selectors
 import socket
 import struct
 import subprocess
 import sys
 import zlib
+
+from support import read_line
 
 build = pathlib.Path(sys.argv[1]).resolve()
 environment = dict(os.environ, SDL_VIDEO_DRIVER='dummy')
@@ -18,10 +19,7 @@ def start(mode, *options):
         [str(build / 'larp-client'), mode, '127.0.0.1', '0', '2', *options],
         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=environment)
     clients.append(client)
-    with selectors.DefaultSelector() as ready:
-        ready.register(client.stdout, selectors.EVENT_READ)
-        assert ready.select(timeout=3), 'client did not announce listening port'
-    line = client.stdout.readline()
+    line = read_line(client.stdout, 3)
     assert line.startswith('Listening: '), (line, client.communicate(timeout=3))
     return client, int(line.split()[-1])
 

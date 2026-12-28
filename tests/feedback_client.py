@@ -1,12 +1,13 @@
 """Check receiver feedback wire fields, endpoint pinning, and response rate limiting."""
 import pathlib
-import selectors
 import socket
 import struct
 import subprocess
 import sys
 import tempfile
 import time
+
+from support import read_line
 
 build = pathlib.Path(sys.argv[1]).resolve()
 with tempfile.TemporaryDirectory() as temporary:
@@ -15,10 +16,7 @@ with tempfile.TemporaryDirectory() as temporary:
          str(pathlib.Path(temporary) / 'unused.ppm')],
         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     try:
-        with selectors.DefaultSelector() as ready:
-            ready.register(client.stdout, selectors.EVENT_READ)
-            assert ready.select(timeout=3), 'receiver readiness timeout'
-        line = client.stdout.readline()
+        line = read_line(client.stdout, 3)
         assert line.startswith('Listening:'), line
         destination = ('127.0.0.1', int(line.split()[-1]))
         probe = struct.pack('!IHHQQQ', 0x4c414642, 1, 1, 12345, 1, 9000)

@@ -11,7 +11,7 @@ import sys
 import tempfile
 import time
 
-from adaptive import require, stop, REPLY
+from adaptive import receive, require, stop, REPLY
 
 
 class BandwidthLink:
@@ -65,12 +65,40 @@ class BandwidthLink:
 
 
 def rss(pid):
+    if os.name == 'nt':
+        return windows_rss(pid)
     try:
         status = pathlib.Path(f'/proc/{pid}/status').read_text()
     except (FileNotFoundError, ProcessLookupError):
         return None
     value = re.search(r'^VmRSS:\s+(\d+)', status, re.MULTILINE)
     return int(value[1]) if value else None
+
+
+def windows_rss(pid):
+    import ctypes
+    from ctypes import wintypes
+
+    class Counters(ctypes.Structure):
+        _fields_ = [('size', wintypes.DWORD), ('faults', wintypes.DWORD),
+                    *[(name, ctypes.c_size_t) for name in
+                      ('peak_working_set', 'working_set', 'peak_paged', 'paged',
+                       'peak_nonpaged', 'nonpaged', 'pagefile', 'peak_pagefile')]]
+
+    kernel = ctypes.WinDLL('kernel32')
+    kernel.OpenProcess.restype = wintypes.HANDLE
+    kernel.K32GetProcessMemoryInfo.argtypes = [wintypes.HANDLE, ctypes.c_void_p, wintypes.DWORD]
+    kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+    process = kernel.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+    if not process:
+        return None
+    try:
+        counters = Counters(size=ctypes.sizeof(Counters))
+        if not kernel.K32GetProcessMemoryInfo(process, ctypes.byref(counters), counters.size):
+            return None
+        return counters.working_set // 1024 or None
+    finally:
+        kernel.CloseHandle(process)
 
 
 def cpu_seconds(pid):
@@ -179,7 +207,7 @@ def run(build, queue_bytes, output, cycles=1, cpu_load=False, max_rss_growth=Non
                         sample_time = elapsed
                         next_sample += 1
                     try:
-                        data, source = proxy.recvfrom(1201)
+                        data, source = receive(proxy, 1201)
                     except socket.timeout:
                         continue
                     if source == receiver:

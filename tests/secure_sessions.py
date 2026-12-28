@@ -9,6 +9,8 @@ import tempfile
 import threading
 import time
 
+from support import receive
+
 
 def require(condition, message):
     if not condition:
@@ -40,7 +42,8 @@ class Run:
         self.key = directory / 'session.key'
         subprocess.run([str(build / 'larp-keygen'), str(self.key)], check=True,
                        stdout=subprocess.DEVNULL)
-        require(self.key.stat().st_mode & 0o777 == 0o600, 'key permissions differ from 0600')
+        if os.name != 'nt':
+            require(self.key.stat().st_mode & 0o777 == 0o600, 'key permissions differ from 0600')
 
     def start(self, arguments):
         self.serial += 1
@@ -117,7 +120,7 @@ class Proxy:
         try:
             while not self.stopped.is_set():
                 try:
-                    data, source = self.socket.recvfrom(1249)
+                    data, source = receive(self.socket, 1249)
                 except socket.timeout:
                     continue
                 if self.blackhole:
@@ -264,7 +267,15 @@ def reject_keys(run):
     require(count(foreign_text, 'Validated') == 0 and count(foreign_text, 'Sessions') == 0 and
             count(foreign_text, 'Security rejected') > 0, foreign_text)
     for permission, content in [(0o644, original), (0o600, original[:-1])]:
+        other.unlink()
+        if os.name == 'nt' and permission == 0o600:
+            # Keep the owner-only permissions that keygen sets, and change only the size.
+            subprocess.run([str(run.build / 'larp-keygen'), str(other)], check=True,
+                           stdout=subprocess.DEVNULL)
         other.write_bytes(content)
+        if os.name == 'nt' and permission == 0o644:
+            subprocess.run(['icacls', str(other), '/grant', '*S-1-1-0:R'], check=True,
+                           stdout=subprocess.DEVNULL)  # Everyone.
         other.chmod(permission)
         result = subprocess.run([str(run.build / 'larp-client'), '127.0.0.1', '0', '1',
                                  '--key-file', str(other), '--peer', '127.0.0.1'], capture_output=True)
@@ -273,11 +284,13 @@ def reject_keys(run):
                  ['--key-file', str(run.key), '--peer', '127.0.0.1', '--peer', '127.0.0.1']]:
         result = subprocess.run([str(run.build / 'larp-client'), '127.0.0.1', '0', '1', *args], capture_output=True)
         failed(result)
-    pipe = run.directory / 'pipe.key'
-    os.mkfifo(pipe)
     alias = run.directory / 'alias.key'
     alias.symlink_to(run.key)
-    for path in (pipe, alias):
+    unusual = [alias, run.directory]
+    if os.name != 'nt':
+        unusual.append(run.directory / 'pipe.key')
+        os.mkfifo(unusual[-1])
+    for path in unusual:
         result = subprocess.run([str(run.build / 'larp-client'), '127.0.0.1', '0', '1',
                                  '--key-file', str(path), '--peer', '127.0.0.1'],
                                 capture_output=True, timeout=2)

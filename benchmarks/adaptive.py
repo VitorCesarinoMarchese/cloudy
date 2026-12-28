@@ -8,7 +8,11 @@ import socket
 import struct
 import subprocess
 import tempfile
+import sys
 import time
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / 'tests'))
+from support import receive
 
 MEDIA = struct.Struct('!IHQIIQI')
 CONTROL = struct.Struct('!IHHQQQ')
@@ -79,7 +83,7 @@ def run(build, desktop, bind='127.0.0.1', remote=None, remote_build=None):
                         _, _, data, destination = heapq.heappop(queue)
                         proxy.sendto(data, destination)
                     try:
-                        data, source = proxy.recvfrom(1201)
+                        data, source = receive(proxy, 1201)
                     except socket.timeout:
                         continue
                     if source == receiver:
