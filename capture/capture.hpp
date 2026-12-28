@@ -4,6 +4,7 @@
 #include <memory>
 #include <optional>
 #include <span>
+#include <string_view>
 #include <variant>
 namespace cloudy {
 // Pixels are borrowed from the capture backend until release() or the next next().
@@ -28,4 +29,6 @@ class ScreenCapture {
 // modifiers, and as PackedPixels otherwise.
 std::unique_ptr<ScreenCapture> open_screen_capture(unsigned fps,
                                                    std::span<const std::uint64_t> modifiers = {});
+// Tells the user what opening a capture is about to do.
+std::string_view capture_prompt();
 } // namespace cloudy

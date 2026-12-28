@@ -434,4 +434,7 @@ std::unique_ptr<ScreenCapture> open_screen_capture(unsigned fps,
                                                    std::span<const std::uint64_t> modifiers) {
     return std::make_unique<PipeWireCapture>(fps, modifiers);
 }
+std::string_view capture_prompt() {
+    return "Select a screen in the desktop portal.";
+}
 } // namespace cloudy
