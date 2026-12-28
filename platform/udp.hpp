@@ -12,13 +12,20 @@ struct Endpoint {
     bool operator==(const Endpoint &) const = default;
 };
 enum class ReceiveStatus { packet, timeout, truncated };
+// For truncated datagrams, Linux reports the full datagram size. Windows does
+// not expose it, so size is the number of bytes that fit in the buffer.
 struct ReceiveResult {
     ReceiveStatus status;
     std::size_t size;
     Endpoint peer;
 };
+#ifdef _WIN32
+using NativeSocket = std::uintptr_t; // Winsock SOCKET, without exposing its headers.
+#else
+using NativeSocket = int;
+#endif
 class UdpSocket {
-    int fd_ = -1;
+    NativeSocket fd_ = static_cast<NativeSocket>(-1);
 
   public:
     explicit UdpSocket(const Endpoint &local);
