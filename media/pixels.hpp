@@ -9,6 +9,7 @@ struct Dimensions {
     bool operator==(const Dimensions &) const = default;
 };
 inline constexpr Dimensions preview_limit{320, 180};
+inline constexpr Dimensions video_limit{1920, 1080};
 inline constexpr std::size_t preview_capacity = 320 * 180 * 3;
 enum class PixelOrder { rgbx, bgrx };
 struct PackedPixels {
@@ -16,27 +17,31 @@ struct PackedPixels {
     std::uint32_t width, height, stride;
     PixelOrder order;
 };
-inline Dimensions preview_size(Dimensions source) {
+// Largest size inside the limit with the source's aspect ratio. Never upscales.
+inline Dimensions fit_size(Dimensions source, Dimensions limit) {
     if (!source.width || !source.height)
         return {0, 0};
-    if (source.width <= preview_limit.width && source.height <= preview_limit.height)
+    if (source.width <= limit.width && source.height <= limit.height)
         return source;
-    if (std::uint64_t(source.width) * preview_limit.height >=
-        std::uint64_t(source.height) * preview_limit.width)
-        return {preview_limit.width,
-                std::max(1U, static_cast<std::uint32_t>(std::uint64_t(source.height) *
-                                                        preview_limit.width / source.width))};
-    return {std::max(1U, static_cast<std::uint32_t>(std::uint64_t(source.width) *
-                                                    preview_limit.height / source.height)),
-            preview_limit.height};
+    if (std::uint64_t(source.width) * limit.height >= std::uint64_t(source.height) * limit.width)
+        return {limit.width, std::max(1U, static_cast<std::uint32_t>(std::uint64_t(source.height) *
+                                                                     limit.width / source.width))};
+    return {std::max(1U, static_cast<std::uint32_t>(std::uint64_t(source.width) * limit.height /
+                                                    source.height)),
+            limit.height};
+}
+inline Dimensions preview_size(Dimensions source) {
+    return fit_size(source, preview_limit);
+}
+inline bool valid_pixels(const PackedPixels &source) {
+    return source.width && source.height && std::uint64_t(source.width) * 4 <= source.stride &&
+           std::uint64_t(source.stride) * (source.height - 1) + std::uint64_t(source.width) * 4 <=
+               source.bytes.size();
 }
 inline bool copy_rgb(PackedPixels source, std::span<std::byte> target, Dimensions size) {
-    if (!source.width || !source.height || !size.width || !size.height ||
-        size.width > source.width || size.height > source.height ||
-        size.width > preview_limit.width || size.height > preview_limit.height ||
-        std::uint64_t(source.width) * 4 > source.stride ||
-        std::uint64_t(source.stride) * (source.height - 1) + std::uint64_t(source.width) * 4 >
-            source.bytes.size() ||
+    if (!valid_pixels(source) || !size.width || !size.height || size.width > source.width ||
+        size.height > source.height || size.width > preview_limit.width ||
+        size.height > preview_limit.height ||
         std::uint64_t(size.width) * size.height * 3 > target.size())
         return false;
     for (std::uint32_t y = 0; y < size.height; ++y) {

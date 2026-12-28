@@ -5,7 +5,7 @@
 #include <optional>
 #include <span>
 namespace larp {
-inline constexpr std::size_t probe_size = 32, feedback_size = 96;
+inline constexpr std::size_t probe_size = 32, feedback_size = 96, keyframe_request_size = 16;
 struct Probe {
     std::uint64_t session, sequence, sent_us;
     bool operator==(const Probe &) const = default;
@@ -61,6 +61,25 @@ inline std::optional<Probe> decode_probe(std::span<const std::byte> in) {
     if (!feedback_detail::header_valid(in, 1, probe_size))
         return {};
     return feedback_detail::probe(in);
+}
+// Sent by the receiver when it cannot decode dependent frames. newest_frame is
+// the highest frame ID it has seen, so the sender can ignore a request that an
+// already sent keyframe will satisfy.
+inline std::array<std::byte, keyframe_request_size>
+encode_keyframe_request(std::uint64_t newest_frame) {
+    std::array<std::byte, keyframe_request_size> out{};
+    feedback_detail::put(out, 0, 0x4c414642, 4);
+    feedback_detail::put(out, 4, 1, 2);
+    feedback_detail::put(out, 6, 3, 2);
+    feedback_detail::put(out, 8, newest_frame, 8);
+    return out;
+}
+inline std::optional<std::uint64_t> decode_keyframe_request(std::span<const std::byte> in) {
+    using namespace feedback_detail;
+    if (in.size() != keyframe_request_size || get(in, 0, 4) != 0x4c414642 || get(in, 4, 2) != 1 ||
+        get(in, 6, 2) != 3)
+        return {};
+    return get(in, 8, 8);
 }
 inline std::array<std::byte, feedback_size> encode_feedback(const Feedback &report) {
     std::array<std::byte, feedback_size> out{};

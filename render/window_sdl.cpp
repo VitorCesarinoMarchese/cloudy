@@ -1,7 +1,7 @@
 #include "render/window.hpp"
 #include <SDL3/SDL.h>
 #include <algorithm>
-#include <cstring>
+#include <cmath>
 #include <stdexcept>
 #include <string>
 namespace larp {
@@ -12,9 +12,6 @@ void check(bool success) {
 }
 struct Video {
     Video() {
-        if (!SDL_GetHint(SDL_HINT_VIDEO_DRIVER) && !SDL_getenv("SDL_VIDEODRIVER"))
-            check(SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "x11"));
-        check(SDL_SetHintWithPriority(SDL_HINT_FRAMEBUFFER_ACCELERATION, "0", SDL_HINT_OVERRIDE));
         check(SDL_InitSubSystem(SDL_INIT_VIDEO));
     }
     ~Video() {
@@ -26,40 +23,71 @@ struct WindowDelete {
         SDL_DestroyWindow(window);
     }
 };
-struct SurfaceDelete {
-    void operator()(SDL_Surface *surface) const {
-        SDL_DestroySurface(surface);
+struct RendererDelete {
+    void operator()(SDL_Renderer *renderer) const {
+        SDL_DestroyRenderer(renderer);
+    }
+};
+struct TextureDelete {
+    void operator()(SDL_Texture *texture) const {
+        SDL_DestroyTexture(texture);
     }
 };
 } // namespace
 struct VideoWindow::Impl {
     Video video;
     std::unique_ptr<SDL_Window, WindowDelete> window;
-    std::unique_ptr<SDL_Surface, SurfaceDelete> frame;
+    std::unique_ptr<SDL_Renderer, RendererDelete> renderer;
+    std::unique_ptr<SDL_Texture, TextureDelete> frame;
+    SDL_PixelFormat format = SDL_PIXELFORMAT_UNKNOWN;
     bool open = true;
 
     Impl()
         : window(SDL_CreateWindow("L.A.R.P. live preview", 960, 540,
                                   SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY)) {
         check(window != nullptr);
+        renderer.reset(SDL_CreateRenderer(window.get(), nullptr));
+        check(renderer != nullptr);
         redraw();
     }
-
+    // Keeps one texture and replaces it only when the picture's shape changes.
+    void prepare(SDL_PixelFormat wanted, int width, int height) {
+        if (frame && format == wanted && frame->w == width && frame->h == height)
+            return;
+        const auto properties = SDL_CreateProperties();
+        check(properties != 0);
+        SDL_SetNumberProperty(properties, SDL_PROP_TEXTURE_CREATE_FORMAT_NUMBER, wanted);
+        SDL_SetNumberProperty(properties, SDL_PROP_TEXTURE_CREATE_ACCESS_NUMBER,
+                              SDL_TEXTUREACCESS_STREAMING);
+        SDL_SetNumberProperty(properties, SDL_PROP_TEXTURE_CREATE_WIDTH_NUMBER, width);
+        SDL_SetNumberProperty(properties, SDL_PROP_TEXTURE_CREATE_HEIGHT_NUMBER, height);
+        if (wanted != SDL_PIXELFORMAT_RGB24)
+            SDL_SetNumberProperty(properties, SDL_PROP_TEXTURE_CREATE_COLORSPACE_NUMBER,
+                                  SDL_COLORSPACE_BT601_LIMITED);
+        frame.reset(SDL_CreateTextureWithProperties(renderer.get(), properties));
+        SDL_DestroyProperties(properties);
+        check(frame != nullptr);
+        // Raw previews keep exact pixels. Video is usually scaled down to fit.
+        check(SDL_SetTextureScaleMode(frame.get(), wanted == SDL_PIXELFORMAT_RGB24
+                                                       ? SDL_SCALEMODE_NEAREST
+                                                       : SDL_SCALEMODE_LINEAR));
+        format = wanted;
+    }
     void redraw() {
-        auto *surface = SDL_GetWindowSurface(window.get());
-        check(surface != nullptr);
-        check(SDL_FillSurfaceRect(surface, nullptr, SDL_MapSurfaceRGB(surface, 0, 0, 0)));
-        if (frame) {
-            const auto scale =
-                std::min(double(surface->w) / frame->w, double(surface->h) / frame->h);
-            const int width = std::max(1, static_cast<int>(frame->w * scale));
-            const int height = std::max(1, static_cast<int>(frame->h * scale));
-            const SDL_Rect destination{(surface->w - width) / 2, (surface->h - height) / 2, width,
-                                       height};
-            check(SDL_BlitSurfaceScaled(frame.get(), nullptr, surface, &destination,
-                                        SDL_SCALEMODE_NEAREST));
+        check(SDL_SetRenderDrawColor(renderer.get(), 0, 0, 0, SDL_ALPHA_OPAQUE));
+        check(SDL_RenderClear(renderer.get()));
+        int width = 0, height = 0;
+        check(SDL_GetRenderOutputSize(renderer.get(), &width, &height));
+        if (frame && width > 0 && height > 0) {
+            const float scale = std::min(static_cast<float>(width) / static_cast<float>(frame->w),
+                                         static_cast<float>(height) / static_cast<float>(frame->h));
+            const float w = std::max(1.0F, std::floor(static_cast<float>(frame->w) * scale));
+            const float h = std::max(1.0F, std::floor(static_cast<float>(frame->h) * scale));
+            const SDL_FRect destination{std::floor((static_cast<float>(width) - w) / 2),
+                                        std::floor((static_cast<float>(height) - h) / 2), w, h};
+            check(SDL_RenderTexture(renderer.get(), frame.get(), nullptr, &destination));
         }
-        check(SDL_UpdateWindowSurface(window.get()));
+        check(SDL_RenderPresent(renderer.get()));
     }
 };
 VideoWindow::VideoWindow() : impl_(std::make_unique<Impl>()) {}
@@ -86,17 +114,31 @@ void VideoWindow::present(RawFrameView frame) {
     if (!frame.width || !frame.height || frame.width > 4096 || frame.height > 2160 ||
         frame.pixels.size() != std::uint64_t(frame.width) * frame.height * 3)
         throw std::invalid_argument("invalid RGB frame for display");
-    const int width = static_cast<int>(frame.width), height = static_cast<int>(frame.height);
-    if (!impl_->frame || impl_->frame->w != width || impl_->frame->h != height) {
-        impl_->frame.reset(SDL_CreateSurface(width, height, SDL_PIXELFORMAT_RGB24));
-        check(impl_->frame != nullptr);
-    }
-    auto *surface = impl_->frame.get();
-    for (int row = 0; row < height; ++row)
-        std::memcpy(static_cast<std::byte *>(surface->pixels) +
-                        std::size_t(row) * static_cast<std::size_t>(surface->pitch),
-                    frame.pixels.data() + std::size_t(row) * frame.width * 3,
-                    std::size_t(frame.width) * 3);
+    impl_->prepare(SDL_PIXELFORMAT_RGB24, static_cast<int>(frame.width),
+                   static_cast<int>(frame.height));
+    check(SDL_UpdateTexture(impl_->frame.get(), nullptr, frame.pixels.data(),
+                            static_cast<int>(frame.width * 3)));
     impl_->redraw();
+}
+void VideoWindow::present(const VideoFrame &frame) {
+    const bool nv12 = frame.layout == PlaneLayout::nv12;
+    if (!frame.width || !frame.height || frame.width > 4096 || frame.height > 2160 ||
+        !frame.planes[0] || !frame.planes[1] || (!nv12 && !frame.planes[2]))
+        throw std::invalid_argument("invalid video frame for display");
+    impl_->prepare(nv12 ? SDL_PIXELFORMAT_NV12 : SDL_PIXELFORMAT_IYUV,
+                   static_cast<int>(frame.width), static_cast<int>(frame.height));
+    auto *texture = impl_->frame.get();
+    if (nv12)
+        check(SDL_UpdateNVTexture(texture, nullptr, frame.planes[0], frame.strides[0],
+                                  frame.planes[1], frame.strides[1]));
+    else
+        check(SDL_UpdateYUVTexture(texture, nullptr, frame.planes[0], frame.strides[0],
+                                   frame.planes[1], frame.strides[1], frame.planes[2],
+                                   frame.strides[2]));
+    impl_->redraw();
+}
+std::string_view VideoWindow::renderer() const {
+    const char *name = SDL_GetRendererName(impl_->renderer.get());
+    return name ? name : "unknown renderer";
 }
 } // namespace larp

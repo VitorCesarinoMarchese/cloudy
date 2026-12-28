@@ -36,7 +36,7 @@ def capture_frames(build):
         sink.settimeout(5)
         host = subprocess.Popen(
             [str(build / 'larp-host'), '--h264-synthetic', '127.0.0.1',
-             str(sink.getsockname()[1]), '3', '10'], stdout=log, stderr=log)
+             str(sink.getsockname()[1]), '3', '10', '--intra'], stdout=log, stderr=log)
         frames = {}
         try:
             deadline = time.monotonic() + 5

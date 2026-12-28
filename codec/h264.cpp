@@ -9,6 +9,7 @@ extern "C" {
 }
 #include <algorithm>
 #include <cstring>
+#include <limits>
 #include <stdexcept>
 namespace larp {
 CodecBackend parse_codec_backend(std::string_view name) {
@@ -51,9 +52,13 @@ void check(int result) {
     }
 }
 bool dimensions(std::uint32_t w, std::uint32_t h) {
-    return w >= 2 && h >= 2 && w <= 320 && h <= 180;
+    return w >= 2 && h >= 2 && w <= video_limit.width && h <= video_limit.height;
 }
-bool independent_access_unit(std::span<const std::byte> bytes) {
+// Macroblock-aligned size of the largest supported picture.
+constexpr int max_coded_width = 1920, max_coded_height = 1088;
+constexpr std::uint32_t independent_format = 0x00010001, dependent_format = 0x00010002;
+enum class AccessUnit { invalid, independent, dependent };
+AccessUnit inspect(std::span<const std::byte> bytes) {
     auto prefix = [&](std::size_t i) -> std::size_t {
         if (i + 3 > bytes.size() || bytes[i] != std::byte{} || bytes[i + 1] != std::byte{})
             return 0;
@@ -63,45 +68,52 @@ bool independent_access_unit(std::span<const std::byte> bytes) {
             return 4;
         return 0;
     };
-    bool sps = false, pps = false, idr = false;
+    bool sps = false, pps = false, idr = false, slice = false;
     std::size_t offset = 0;
     unsigned units = 0;
     while (offset < bytes.size()) {
         const auto start = prefix(offset);
         if (!start || offset + start >= bytes.size() || ++units > 8)
-            return false;
+            return AccessUnit::invalid;
         const auto header = std::to_integer<unsigned>(bytes[offset + start]);
         if (header & 0x80)
-            return false;
+            return AccessUnit::invalid;
         switch (header & 31) {
         case 7:
-            if (sps || pps || idr)
-                return false;
+            if (sps || pps || idr || slice)
+                return AccessUnit::invalid;
             sps = true;
             break;
         case 8:
-            if (!sps || pps || idr)
-                return false;
+            if (!sps || pps || idr || slice)
+                return AccessUnit::invalid;
             pps = true;
             break;
         case 5:
             if (!pps || idr)
-                return false;
+                return AccessUnit::invalid;
             idr = true;
+            break;
+        case 1:
+            if (sps || pps || idr || slice)
+                return AccessUnit::invalid;
+            slice = true;
             break;
         case 6:
         case 9:
-            if (idr)
-                return false;
+            if (idr || slice)
+                return AccessUnit::invalid;
             break;
         default:
-            return false;
+            return AccessUnit::invalid;
         }
         offset += start + 1;
         while (offset < bytes.size() && !prefix(offset))
             ++offset;
     }
-    return sps && pps && idr;
+    if (sps && pps && idr)
+        return AccessUnit::independent;
+    return slice ? AccessUnit::dependent : AccessUnit::invalid;
 }
 Context context(const AVCodec *codec) {
     if (!codec)
@@ -110,7 +122,7 @@ Context context(const AVCodec *codec) {
     if (!result)
         throw std::bad_alloc();
     result->thread_count = 1;
-    result->max_pixels = 320 * 192;
+    result->max_pixels = max_coded_width * max_coded_height;
     return result;
 }
 Frame frame() {
@@ -133,12 +145,14 @@ struct H264Encoder::Impl {
     Scale scale;
     std::uint32_t width, height;
     CodecBackend backend;
+    FrameCoding coding;
     std::int64_t pts = 0;
     Impl(std::uint32_t w, std::uint32_t h, unsigned fps, CodecBackend selected,
-         std::uint32_t bitrate)
-        : width(w), height(h), backend(selected) {
-        if (!dimensions(w, h) || fps < 1 || fps > 30)
-            throw std::invalid_argument("H.264 requires 2..320 x 2..180 RGB pixels and 1..30 FPS");
+         std::uint32_t bitrate, FrameCoding frames)
+        : width(w), height(h), backend(selected), coding(frames) {
+        if (!dimensions(w, h) || fps < 1 || fps > 60)
+            throw std::invalid_argument(
+                "H.264 requires 2x2 through 1920x1080 pixels and 1..60 FPS");
         if (bitrate &&
             (backend != CodecBackend::software || bitrate < min_bitrate || bitrate > max_bitrate))
             throw std::invalid_argument(
@@ -151,7 +165,9 @@ struct H264Encoder::Impl {
         ctx->pix_fmt = AV_PIX_FMT_YUV420P;
         ctx->time_base = AVRational{1, static_cast<int>(fps)};
         ctx->framerate = AVRational{static_cast<int>(fps), 1};
-        ctx->gop_size = 1;
+        // Keyframes come only on request, so an idle screen costs almost nothing.
+        const bool intra = coding == FrameCoding::intra;
+        ctx->gop_size = intra ? 1 : std::numeric_limits<int>::max();
         ctx->max_b_frames = 0;
         ctx->color_range = AVCOL_RANGE_MPEG;
         ctx->colorspace = AVCOL_SPC_BT470BG;
@@ -165,33 +181,54 @@ struct H264Encoder::Impl {
             check(av_opt_set_int(ctx->priv_data, "delay", 0, 0));
             check(av_opt_set_int(ctx->priv_data, "zerolatency", 1, 0));
             check(av_opt_set_int(ctx->priv_data, "rc-lookahead", 0, 0));
+            check(av_opt_set_int(ctx->priv_data, "forced-idr", 1, 0));
+            if (!intra)
+                ctx->gop_size = -1; // NVENC's infinite GOP.
         } else {
             check(av_opt_set(ctx->priv_data, "preset", "ultrafast", 0));
             check(av_opt_set(ctx->priv_data, "tune", "zerolatency", 0));
             if (bitrate) {
                 ctx->bit_rate = bitrate;
                 ctx->rc_max_rate = bitrate;
-                ctx->rc_buffer_size = static_cast<int>(bitrate / fps);
+                ctx->rc_buffer_size = buffer_size(bitrate, fps);
             } else
                 check(av_opt_set(ctx->priv_data, "crf", "23", 0));
             check(av_opt_set(ctx->priv_data, "x264-params",
-                             "repeat-headers=1:annexb=1:keyint=1:threads=1", 0));
+                             intra
+                                 ? "repeat-headers=1:annexb=1:keyint=1:threads=1"
+                                 : "repeat-headers=1:annexb=1:keyint=infinite:scenecut=0:threads=1",
+                             0));
+            check(av_opt_set_int(ctx->priv_data, "forced-idr", 1, 0));
         }
         check(avcodec_open2(ctx.get(), codec, nullptr));
         input->format = ctx->pix_fmt;
         input->width = ctx->width;
         input->height = ctx->height;
         check(av_frame_get_buffer(input.get(), 32));
-        scale.reset(sws_getContext(static_cast<int>(w), static_cast<int>(h), AV_PIX_FMT_RGB24,
-                                   ctx->width, ctx->height, ctx->pix_fmt, SWS_FAST_BILINEAR,
-                                   nullptr, nullptr, nullptr));
+    }
+    // One frame of buffering keeps intra frames equal. Dependent coding needs
+    // room for a keyframe that is several times larger than the average.
+    int buffer_size(std::uint32_t bitrate, unsigned fps) const {
+        return static_cast<int>(bitrate / fps * (coding == FrameCoding::intra ? 1 : 4));
+    }
+    void load(const std::byte *data, std::uint32_t w, std::uint32_t h, std::uint32_t stride,
+              AVPixelFormat format) {
+        check(av_frame_make_writable(input.get()));
+        scale.reset(sws_getCachedContext(scale.release(), static_cast<int>(w), static_cast<int>(h),
+                                         format, ctx->width, ctx->height, ctx->pix_fmt,
+                                         SWS_FAST_BILINEAR, nullptr, nullptr, nullptr));
         if (!scale)
             throw std::runtime_error("cannot create RGB conversion");
+        const std::uint8_t *source[4] = {reinterpret_cast<const std::uint8_t *>(data)};
+        const int strides[4] = {static_cast<int>(stride)};
+        check(sws_scale(scale.get(), source, strides, 0, static_cast<int>(h), input->data,
+                        input->linesize));
     }
+    std::size_t submit(std::span<std::byte> output, bool key);
 };
 H264Encoder::H264Encoder(std::uint32_t w, std::uint32_t h, unsigned fps, CodecBackend backend,
-                         std::uint32_t bitrate)
-    : impl_(std::make_unique<Impl>(w, h, fps, backend, bitrate)) {}
+                         std::uint32_t bitrate, FrameCoding coding)
+    : impl_(std::make_unique<Impl>(w, h, fps, backend, bitrate, coding)) {}
 H264Encoder::~H264Encoder() = default;
 void H264Encoder::set_bitrate(std::uint32_t bitrate) {
     auto &s = *impl_;
@@ -200,51 +237,73 @@ void H264Encoder::set_bitrate(std::uint32_t bitrate) {
         throw std::invalid_argument("bitrate changes require an adaptive software encoder");
     s.ctx->bit_rate = bitrate;
     s.ctx->rc_max_rate = bitrate;
-    s.ctx->rc_buffer_size = static_cast<int>(bitrate / static_cast<unsigned>(s.ctx->framerate.num));
+    s.ctx->rc_buffer_size = s.buffer_size(bitrate, static_cast<unsigned>(s.ctx->framerate.num));
 }
 std::string_view H264Encoder::name() const {
     return impl_->ctx->codec->name;
 }
-std::size_t H264Encoder::encode(std::span<const std::byte> rgb, std::span<std::byte> output) {
+std::size_t H264Encoder::encode(std::span<const std::byte> rgb, std::span<std::byte> output,
+                                bool key) {
     auto &s = *impl_;
-    if (rgb.size() != std::size_t(s.width) * s.height * 3 || output.size() < h264_capacity)
+    if (rgb.size() != std::size_t(s.width) * s.height * 3)
         throw std::invalid_argument("invalid H.264 encode buffer size");
-    check(av_frame_make_writable(s.input.get()));
-    const std::uint8_t *source[4] = {reinterpret_cast<const std::uint8_t *>(rgb.data())};
-    const int strides[4] = {static_cast<int>(s.width * 3)};
-    check(sws_scale(s.scale.get(), source, strides, 0, static_cast<int>(s.height), s.input->data,
-                    s.input->linesize));
-    s.input->pts = s.pts++;
-    check(avcodec_send_frame(s.ctx.get(), s.input.get()));
-    av_packet_unref(s.output.get());
-    check(avcodec_receive_packet(s.ctx.get(), s.output.get()));
-    const auto size = static_cast<std::size_t>(s.output->size);
-    if (!(s.output->flags & AV_PKT_FLAG_KEY) || size == 0 || size > h264_capacity - 20)
-        throw std::runtime_error("H.264 encoder violated independent frame size contract");
-    if (!independent_access_unit({reinterpret_cast<const std::byte *>(s.output->data), size}))
-        throw std::runtime_error("H.264 encoder did not emit an independent Annex B access unit");
-    std::memcpy(output.data() + 20, s.output->data, size);
-    const auto result = output.first(size + 20);
+    s.load(rgb.data(), s.width, s.height, s.width * 3, AV_PIX_FMT_RGB24);
+    return s.submit(output, key);
+}
+std::size_t H264Encoder::encode(const PackedPixels &source, std::span<std::byte> output, bool key) {
+    if (!valid_pixels(source))
+        throw std::invalid_argument("invalid H.264 source pixels");
+    impl_->load(source.bytes.data(), source.width, source.height, source.stride,
+                source.order == PixelOrder::bgrx ? AV_PIX_FMT_BGR0 : AV_PIX_FMT_RGB0);
+    return impl_->submit(output, key);
+}
+std::size_t H264Encoder::repeat(std::span<std::byte> output, bool key) {
+    if (!impl_->pts)
+        throw std::logic_error("no picture to repeat");
+    return impl_->submit(output, key);
+}
+std::size_t H264Encoder::Impl::submit(std::span<std::byte> target, bool key) {
+    if (target.size() < h264_capacity)
+        throw std::invalid_argument("invalid H.264 encode buffer size");
+    key = key || coding == FrameCoding::intra || !pts;
+    input->pict_type = key ? AV_PICTURE_TYPE_I : AV_PICTURE_TYPE_NONE;
+    input->pts = pts++;
+    check(avcodec_send_frame(ctx.get(), input.get()));
+    av_packet_unref(output.get());
+    check(avcodec_receive_packet(ctx.get(), output.get()));
+    const auto size = static_cast<std::size_t>(output->size);
+    if (size == 0 || size > h264_capacity - raw_header_size)
+        throw std::runtime_error("H.264 encoder violated the frame size limit");
+    const auto unit = inspect({reinterpret_cast<const std::byte *>(output->data), size});
+    if (unit == AccessUnit::invalid || (key && unit != AccessUnit::independent))
+        throw std::runtime_error("H.264 encoder emitted an unexpected access unit");
+    std::memcpy(target.data() + raw_header_size, output->data, size);
+    const auto result = target.first(size + raw_header_size);
     raw_detail::put(result, 0, 0x4c483236);
-    raw_detail::put(result, 4, 0x00010001);
-    raw_detail::put(result, 8, static_cast<std::uint32_t>(s.ctx->width));
-    raw_detail::put(result, 12, static_cast<std::uint32_t>(s.ctx->height));
+    raw_detail::put(result, 4,
+                    unit == AccessUnit::independent ? independent_format : dependent_format);
+    raw_detail::put(result, 8, static_cast<std::uint32_t>(ctx->width));
+    raw_detail::put(result, 12, static_cast<std::uint32_t>(ctx->height));
     raw_detail::put(result, 16, raw_detail::checksum(result));
-    av_packet_unref(s.output.get());
-    if (avcodec_receive_packet(s.ctx.get(), s.output.get()) != AVERROR(EAGAIN))
+    av_packet_unref(output.get());
+    if (avcodec_receive_packet(ctx.get(), output.get()) != AVERROR(EAGAIN))
         throw std::runtime_error("H.264 encoder buffered unexpected output");
     return result.size();
+}
+bool is_dependent_frame(std::span<const std::byte> encoded) {
+    return encoded.size() > raw_header_size && raw_detail::get(encoded, 4) == dependent_format;
 }
 struct H264Decoder::Impl {
     Context ctx;
     Frame output = frame();
     Frame downloaded = frame();
     Packet input = packet();
+    Frame extra = frame();
     Scale scale;
-    int width = 0, height = 0;
     CodecBackend backend;
     bool hardware_failed = false;
     bool needs_reset = false;
+    bool needs_key = true;
     static AVPixelFormat hardware_format(AVCodecContext *ctx,
                                          const AVPixelFormat *formats) noexcept {
         auto &self = *static_cast<Impl *>(ctx->opaque);
@@ -253,8 +312,9 @@ struct H264Decoder::Impl {
         for (const auto *p = formats; *p != AV_PIX_FMT_NONE; ++p)
             if (*p == AV_PIX_FMT_CUDA)
                 cuda = true;
-        if (!cuda || ctx->coded_width <= 0 || ctx->coded_width > 320 || ctx->coded_height <= 0 ||
-            ctx->coded_height > 192 || ctx->sw_pix_fmt != AV_PIX_FMT_YUV420P)
+        if (!cuda || ctx->coded_width <= 0 || ctx->coded_width > max_coded_width ||
+            ctx->coded_height <= 0 || ctx->coded_height > max_coded_height ||
+            ctx->sw_pix_fmt != AV_PIX_FMT_YUV420P)
             return AV_PIX_FMT_NONE;
         AVBufferRef *frames = nullptr;
         if (avcodec_get_hw_frames_parameters(ctx, ctx->hw_device_ctx, AV_PIX_FMT_CUDA, &frames) <
@@ -263,8 +323,9 @@ struct H264Decoder::Impl {
             return AV_PIX_FMT_NONE;
         }
         auto *pool = reinterpret_cast<AVHWFramesContext *>(frames->data);
-        if (pool->initial_pool_size < 0 || pool->initial_pool_size > 8 || pool->width > 320 ||
-            pool->height > 192 || pool->sw_format != AV_PIX_FMT_NV12) {
+        if (pool->initial_pool_size < 0 || pool->initial_pool_size > 8 ||
+            pool->width > max_coded_width || pool->height > max_coded_height ||
+            pool->sw_format != AV_PIX_FMT_NV12) {
             av_buffer_unref(&frames);
             return AV_PIX_FMT_NONE;
         }
@@ -282,6 +343,7 @@ struct H264Decoder::Impl {
         const auto *codec = avcodec_find_decoder_by_name("h264");
         auto old = std::move(ctx);
         ctx = context(codec);
+        ctx->flags |= AV_CODEC_FLAG_LOW_DELAY;
         ctx->err_recognition = AV_EF_EXPLODE | AV_EF_CAREFUL;
         if (backend == CodecBackend::nvidia) {
             bool supported = false;
@@ -318,25 +380,42 @@ H264Decoder::~H264Decoder() = default;
 std::string_view H264Decoder::name() const {
     return impl_->backend == CodecBackend::nvidia ? "h264+nvdec" : "h264";
 }
-std::optional<DecodedSize> H264Decoder::decode(std::span<const std::byte> encoded,
-                                               std::span<std::byte> rgb) {
-    if (encoded.size() <= 20 || encoded.size() > h264_capacity ||
-        raw_detail::get(encoded, 0) != 0x4c483236 || raw_detail::get(encoded, 4) != 0x00010001 ||
-        raw_detail::checksum(encoded) != raw_detail::get(encoded, 16) ||
-        !independent_access_unit(encoded.subspan(20)))
-        return {};
-    const auto w = raw_detail::get(encoded, 8), h = raw_detail::get(encoded, 12);
-    if (!dimensions(w, h) || (w & 1) || (h & 1) || rgb.size() < std::size_t(w) * h * 3)
-        return {};
+void H264Decoder::lose_reference() {
+    impl_->needs_key = true;
+}
+bool H264Decoder::needs_key() const {
+    return impl_->needs_key;
+}
+std::optional<VideoFrame> H264Decoder::decode(std::span<const std::byte> encoded) {
     auto &s = *impl_;
+    if (encoded.size() <= raw_header_size || encoded.size() > h264_capacity ||
+        raw_detail::get(encoded, 0) != 0x4c483236 ||
+        raw_detail::checksum(encoded) != raw_detail::get(encoded, 16)) {
+        s.needs_key = true;
+        return {};
+    }
+    const auto format = raw_detail::get(encoded, 4);
+    const auto unit = inspect(encoded.subspan(raw_header_size));
+    const auto w = raw_detail::get(encoded, 8), h = raw_detail::get(encoded, 12);
+    const bool key = format == independent_format;
+    if ((key ? unit != AccessUnit::independent
+             : format != dependent_format || unit != AccessUnit::dependent) ||
+        !dimensions(w, h) || (w & 1) || (h & 1)) {
+        s.needs_key = true;
+        return {};
+    }
+    if (!key && s.needs_key)
+        return {};
     av_frame_unref(s.output.get());
     if (s.needs_reset)
         s.open_context();
-    avcodec_flush_buffers(s.ctx.get());
-    s.input->size = static_cast<int>(encoded.size() - 20);
-    std::memcpy(s.input->data, encoded.data() + 20, encoded.size() - 20);
+    if (key)
+        avcodec_flush_buffers(s.ctx.get());
+    s.input->size = static_cast<int>(encoded.size() - raw_header_size);
+    std::memcpy(s.input->data, encoded.data() + raw_header_size, encoded.size() - raw_header_size);
     std::memset(s.input->data + s.input->size, 0, AV_INPUT_BUFFER_PADDING_SIZE);
     s.needs_reset = true;
+    s.needs_key = true;
     const auto sent = avcodec_send_packet(s.ctx.get(), s.input.get());
     const auto received = sent < 0 ? sent : avcodec_receive_frame(s.ctx.get(), s.output.get());
     if (s.hardware_failed)
@@ -344,38 +423,65 @@ std::optional<DecodedSize> H264Decoder::decode(std::span<const std::byte> encode
     if (received < 0)
         return {};
     const auto &f = *s.output;
+    const bool hardware = s.backend == CodecBackend::nvidia;
     if (f.width != static_cast<int>(w) || f.height != static_cast<int>(h) ||
-        f.format != (s.backend == CodecBackend::nvidia ? AV_PIX_FMT_CUDA : AV_PIX_FMT_YUV420P) ||
-        !(f.flags & AV_FRAME_FLAG_KEY) || f.decode_error_flags || (f.flags & AV_FRAME_FLAG_CORRUPT))
+        f.format != (hardware ? AV_PIX_FMT_CUDA : AV_PIX_FMT_YUV420P) ||
+        (key && !(f.flags & AV_FRAME_FLAG_KEY)) || f.decode_error_flags ||
+        (f.flags & AV_FRAME_FLAG_CORRUPT))
         return {};
-    const auto format = s.backend == CodecBackend::nvidia ? AV_PIX_FMT_NV12 : AV_PIX_FMT_YUV420P;
-    if (s.width != f.width || s.height != f.height) {
-        s.scale.reset(sws_getContext(f.width, f.height, format, f.width, f.height, AV_PIX_FMT_RGB24,
-                                     SWS_FAST_BILINEAR, nullptr, nullptr, nullptr));
-        if (!s.scale)
-            throw std::runtime_error("cannot create decoded RGB conversion");
-        s.width = f.width;
-        s.height = f.height;
-        if (s.backend == CodecBackend::nvidia) {
-            av_frame_unref(s.downloaded.get());
-            s.downloaded->format = AV_PIX_FMT_NV12;
-            s.downloaded->width = f.width;
-            s.downloaded->height = f.height;
-            check(av_frame_get_buffer(s.downloaded.get(), 32));
-        }
-    }
     const AVFrame *pixels = &f;
-    if (s.backend == CodecBackend::nvidia) {
-        check(av_hwframe_transfer_data(s.downloaded.get(), s.output.get(), 0));
-        pixels = s.downloaded.get();
+    if (hardware) {
+        auto &d = *s.downloaded;
+        if (d.width != f.width || d.height != f.height) {
+            av_frame_unref(&d);
+            d.format = AV_PIX_FMT_NV12;
+            d.width = f.width;
+            d.height = f.height;
+            check(av_frame_get_buffer(&d, 32));
+        }
+        check(av_hwframe_transfer_data(&d, s.output.get(), 0));
+        pixels = &d;
     }
-    std::uint8_t *dest[4] = {reinterpret_cast<std::uint8_t *>(rgb.data())};
-    const int strides[4] = {static_cast<int>(w * 3)};
-    check(sws_scale(s.scale.get(), pixels->data, pixels->linesize, 0, f.height, dest, strides));
-    av_frame_unref(s.output.get());
-    if (avcodec_receive_frame(s.ctx.get(), s.output.get()) != AVERROR(EAGAIN))
+    // A second output would mean the decoder is delaying frames. The spare frame
+    // keeps the borrowed picture in s.output valid.
+    if (avcodec_receive_frame(s.ctx.get(), s.extra.get()) != AVERROR(EAGAIN)) {
+        av_frame_unref(s.extra.get());
         return {};
+    }
     s.needs_reset = false;
-    return DecodedSize{w, h};
+    s.needs_key = false;
+    return VideoFrame{w,
+                      h,
+                      hardware ? PlaneLayout::nv12 : PlaneLayout::i420,
+                      {pixels->data[0], pixels->data[1], pixels->data[2]},
+                      {pixels->linesize[0], pixels->linesize[1], pixels->linesize[2]}};
+}
+void H264Decoder::to_rgb(const VideoFrame &frame, std::span<std::byte> rgb) {
+    if (rgb.size() < std::size_t(frame.width) * frame.height * 3)
+        throw std::invalid_argument("RGB buffer is smaller than the decoded frame");
+    auto &scale = impl_->scale;
+    const int w = static_cast<int>(frame.width), h = static_cast<int>(frame.height);
+    scale.reset(sws_getCachedContext(
+        scale.release(), w, h,
+        frame.layout == PlaneLayout::nv12 ? AV_PIX_FMT_NV12 : AV_PIX_FMT_YUV420P, w, h,
+        AV_PIX_FMT_RGB24, SWS_FAST_BILINEAR, nullptr, nullptr, nullptr));
+    if (!scale)
+        throw std::runtime_error("cannot create decoded RGB conversion");
+    const std::uint8_t *source[4] = {frame.planes[0], frame.planes[1], frame.planes[2]};
+    const int source_strides[4] = {frame.strides[0], frame.strides[1], frame.strides[2]};
+    std::uint8_t *target[4] = {reinterpret_cast<std::uint8_t *>(rgb.data())};
+    const int target_strides[4] = {w * 3};
+    check(sws_scale(scale.get(), source, source_strides, 0, h, target, target_strides));
+}
+std::optional<DecodedSize> H264Decoder::decode(std::span<const std::byte> encoded,
+                                               std::span<std::byte> rgb) {
+    if (encoded.size() > raw_header_size &&
+        rgb.size() < std::uint64_t(3) * raw_detail::get(encoded, 8) * raw_detail::get(encoded, 12))
+        return {};
+    const auto frame = decode(encoded);
+    if (!frame)
+        return {};
+    to_rgb(*frame, rgb);
+    return DecodedSize{frame->width, frame->height};
 }
 } // namespace larp

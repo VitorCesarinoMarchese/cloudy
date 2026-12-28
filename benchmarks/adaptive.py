@@ -17,6 +17,7 @@ from support import receive
 MEDIA = struct.Struct('!IHQIIQI')
 CONTROL = struct.Struct('!IHHQQQ')
 REPLY = struct.Struct('!IHHQQQQ7Q')
+KEY_REQUEST = struct.Struct('!IHHQ')
 
 
 def require(condition, message):
@@ -87,6 +88,13 @@ def run(build, desktop, bind='127.0.0.1', remote=None, remote_build=None):
                     except socket.timeout:
                         continue
                     if source == receiver:
+                        if len(data) == KEY_REQUEST.size:
+                            require(sender is not None and
+                                    KEY_REQUEST.unpack(data)[:3] == (0x4c414642, 1, 3),
+                                    'invalid keyframe request')
+                            if not outage_start < latest_frame <= outage_end:
+                                proxy.sendto(data, sender)
+                            continue
                         require(sender is not None and len(data) == REPLY.size, 'invalid feedback reply size')
                         values = REPLY.unpack(data)
                         require(values[:3] == (0x4c414642, 1, 2), 'invalid feedback header')

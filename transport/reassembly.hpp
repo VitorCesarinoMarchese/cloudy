@@ -61,6 +61,10 @@ class Reassembler {
         timeout_us_ = static_cast<std::uint64_t>(timeout.count());
         buffer_ = std::make_unique<std::byte[]>(max_frame_size);
     }
+    // Newest frame that completed or was given up on, or 0 before the first.
+    std::uint64_t newest_finished() const {
+        return have_id_ ? current_.frame_id - (active_ ? 1 : 0) : 0;
+    }
     void expire(std::uint64_t now) {
         if (active_ && now - started_ >= timeout_us_)
             drop(DropReason::expired);

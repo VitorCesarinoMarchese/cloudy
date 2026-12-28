@@ -1,4 +1,4 @@
-#include "capture/pixels.hpp"
+#include "media/pixels.hpp"
 #include <array>
 #include <stdexcept>
 #define CHECK(x)                                                                                   \

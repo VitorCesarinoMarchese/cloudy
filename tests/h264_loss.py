@@ -16,7 +16,7 @@ with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sink:
     sink.bind(('127.0.0.1', 0))
     sink.settimeout(5)
     host = subprocess.Popen([str(build / 'larp-host'), '--h264-synthetic', '127.0.0.1',
-                             str(sink.getsockname()[1]), '3', '10', '--codec', encoder],
+                             str(sink.getsockname()[1]), '3', '10', '--intra', '--codec', encoder],
                             stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     try:
         while len(frames) < 3 or any(len(parts) != count for count, parts in frames.values()):
