@@ -1,12 +1,12 @@
 #include "platform/udp.hpp"
-#include <winsock2.h>
-#include <ws2tcpip.h>
-#include <mswsock.h>
 #include <cstring>
 #include <limits>
+#include <mswsock.h>
 #include <stdexcept>
 #include <string>
 #include <system_error>
+#include <winsock2.h>
+#include <ws2tcpip.h>
 namespace cloudy {
 namespace {
 [[noreturn]] void fail(const char *operation, int error = WSAGetLastError()) {
@@ -96,10 +96,20 @@ Endpoint UdpSocket::local_endpoint() const {
 void UdpSocket::send(const Endpoint &destination, std::span<const std::byte> data) const {
     const auto address = native(destination);
     const char *bytes = data.empty() ? "" : reinterpret_cast<const char *>(data.data());
-    const int sent = sendto(fd_, bytes, length(data.size()), 0,
-                            reinterpret_cast<const sockaddr *>(&address), sizeof(address));
-    if (sent == SOCKET_ERROR)
-        fail("sendto");
+    int sent;
+    while ((sent = sendto(fd_, bytes, length(data.size()), 0,
+                          reinterpret_cast<const sockaddr *>(&address), sizeof(address))) ==
+           SOCKET_ERROR) {
+        if (WSAGetLastError() != WSAEWOULDBLOCK)
+            fail("sendto");
+        // A link slower than the sender fills the send buffer. Wait for it.
+        WSAPOLLFD descriptor{fd_, POLLWRNORM, 0};
+        const int ready = WSAPoll(&descriptor, 1, 1000);
+        if (!ready)
+            throw std::runtime_error("the network accepted no data for one second");
+        if (ready == SOCKET_ERROR)
+            fail("poll");
+    }
     if (static_cast<std::size_t>(sent) != data.size())
         throw std::runtime_error("short UDP send");
 }
