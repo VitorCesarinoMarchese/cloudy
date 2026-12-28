@@ -28,10 +28,12 @@ Usage usage() {
     return result;
 }
 // Heaps keep growing while caches and fragmentation settle, so one interval
-// proves little. A leak grows in every round; settled memory stops growing.
+// proves little: a heap can stay flat and then add one segment of several MB. A
+// leak grows in every round, so most rounds after the first must be quiet.
 template <class Cycle> void stable(const char *name, unsigned cycles, Cycle cycle) {
-    bool settled = false;
+    unsigned quiet = 0;
     auto before = usage();
+    DWORD warm_handles = 0;
     for (unsigned round = 0; round < 6; ++round) {
         for (unsigned i = 0; i < cycles; ++i)
             cycle();
@@ -40,11 +42,16 @@ template <class Cycle> void stable(const char *name, unsigned cycles, Cycle cycl
         std::cout << name << " round " << round << ": handles " << before.handles << " -> "
                   << after.handles << ", private bytes " << after.bytes << ", growth " << growth
                   << '\n';
-        settled = round && after.handles <= before.handles && growth <= 64 * 1024;
+        if (!round)
+            warm_handles = after.handles;
+        else if (growth <= 64 * 1024)
+            ++quiet;
         before = after;
     }
-    if (!settled)
-        throw std::runtime_error(std::string(name) + " resources grew in the final round");
+    if (before.handles > warm_handles)
+        throw std::runtime_error(std::string(name) + " left handles open");
+    if (quiet < 3)
+        throw std::runtime_error(std::string(name) + " memory kept growing");
 }
 } // namespace
 int main(int argc, char **argv) {
