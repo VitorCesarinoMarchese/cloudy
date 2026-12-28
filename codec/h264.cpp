@@ -358,7 +358,8 @@ std::size_t H264Encoder::repeat(std::span<std::byte> output, bool key) {
 std::size_t H264Encoder::Impl::submit(std::span<std::byte> target, bool key) {
     if (target.size() < h264_capacity)
         throw std::invalid_argument("invalid H.264 encode buffer size");
-    key = key || coding == FrameCoding::intra || !pts || std::exchange(force_key, false);
+    const bool forced = std::exchange(force_key, false); // Any keyframe satisfies it.
+    key = key || forced || coding == FrameCoding::intra || !pts;
     input->pict_type = key ? AV_PICTURE_TYPE_I : AV_PICTURE_TYPE_NONE;
     input->pts = pts++;
     check(avcodec_send_frame(ctx.get(), input.get()));
@@ -387,6 +388,9 @@ std::vector<std::uint64_t> importable_modifiers([[maybe_unused]] CodecBackend ba
 #ifdef LARP_VAAPI
     if (backend == CodecBackend::vaapi)
         return vaapi_import_modifiers();
+#else
+    if (backend == CodecBackend::vaapi)
+        throw std::runtime_error("this build does not include VAAPI");
 #endif
     return {};
 }

@@ -22,6 +22,8 @@ int main(int argc, char **argv) {
         const bool h264_mode = mode == "--h264" || mode == "--view-h264";
         const auto backend =
             h264_mode ? larp::take_codec_option(argc, argv) : larp::CodecBackend::software;
+        if (backend == larp::CodecBackend::vaapi)
+            throw std::invalid_argument("VAAPI only encodes; receive with software or nvidia");
         const bool raw_mode = h264_mode || mode == "--raw" || mode == "--view-raw";
         const int required = raw_mode ? (view_mode ? 5 : 6) : 4;
         if (argc != required && argc != required + 1) {

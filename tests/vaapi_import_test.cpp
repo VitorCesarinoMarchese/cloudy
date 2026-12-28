@@ -108,6 +108,12 @@ int main() {
             CHECK(is_dependent_frame(std::span(encoded).first(bytes)));
             CHECK(decoder.decode(std::span(encoded).first(bytes), rgb));
             expect(rgb, size.width, size.height, 0, width);
+            // A keyframe asked for during a bitrate cut also serves the reopened encoder.
+            encoder.set_bitrate(2000000);
+            bytes = encoder.encode(pixels, encoded, true);
+            CHECK(!is_dependent_frame(std::span(encoded).first(bytes)));
+            bytes = encoder.encode(pixels, encoded);
+            CHECK(is_dependent_frame(std::span(encoded).first(bytes)));
             auto cropped = pixels;
             cropped.x = 640;
             cropped.width = 1280;
