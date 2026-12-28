@@ -136,8 +136,10 @@ def verify_cycles(samples, cycles):
                 f'cycle {cycle + 1}: proxy exceeded its capacity budget')
         require(sum(s['drops'] for s in low) <= 3,
                 f'cycle {cycle + 1}: continued drops after low-capacity settling')
-        recovery_start = next(s for s in samples if s['seconds'] >= base + 10)
-        require(recovered[-1]['target_kbps'] >= recovery_start['target_kbps'] + 128,
+        # The last overshoot at low capacity may still lower the target just after the change.
+        turning_point = min(s['target_kbps'] for s in samples
+                            if base + 10 <= s['seconds'] < base + 13)
+        require(recovered[-1]['target_kbps'] >= turning_point + 128,
                 f'cycle {cycle + 1}: target did not recover after capacity returned')
         require(recovered[-1]['decoded'] - recovered[0]['decoded'] >= 50,
                 f'cycle {cycle + 1}: decoding did not recover with capacity')
