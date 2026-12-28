@@ -17,19 +17,26 @@ inline std::uint32_t send_frame(Socket &socket, const Endpoint &destination,
     std::array<std::byte, datagram_size> wire{};
     const auto count =
         static_cast<std::uint32_t>((frame.size() + payload_capacity - 1) / payload_capacity);
+    // Sleeping for less than about 1 ms is unreliable, especially on Windows, and
+    // costs one wakeup per packet. Pace closer spacing as small bursts instead.
     const auto spacing = pacing_window / count;
-    auto next = Clock::now();
+    const std::chrono::nanoseconds tick = std::chrono::milliseconds(1);
+    const auto burst = spacing.count() ? static_cast<std::uint32_t>(
+                                             (tick.count() + spacing.count() - 1) / spacing.count())
+                                       : count;
+    const auto interval = spacing * burst;
+    auto next = Clock::now() + interval;
     for (std::uint32_t index = 0; index < count; ++index) {
-        if (index && spacing.count())
+        if (index && index % burst == 0) {
             std::this_thread::sleep_until(next);
+            next = Clock::now() + interval;
+        }
         const auto offset = std::size_t(index) * payload_capacity;
         const auto length = static_cast<std::uint32_t>(
             std::min<std::size_t>(payload_capacity, frame.size() - offset));
         encode(Header{id, index, count, timestamp, length}, wire);
         std::copy_n(frame.data() + offset, length, wire.data() + header_size);
         socket.send(destination, std::span(wire).first(header_size + length));
-        if (spacing.count())
-            next = Clock::now() + spacing;
     }
     return count;
 }
