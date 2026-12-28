@@ -48,6 +48,10 @@ transition, not from an earlier probing peak.
 
 ## Sender changes
 
+The pacing window and buffer size below were later refined for full-resolution
+video; see [pacing](streaming.md#pacing). Streams with dependent frames use a VBV
+buffer of four frames, which leaves room for a keyframe.
+
 Adaptive H.264 now spreads a frame's packets over three quarters of a frame
 period, capped at 25 ms. A single-packet frame sends immediately. Each subsequent
 packet waits one spacing interval after the preceding send. If scheduling runs

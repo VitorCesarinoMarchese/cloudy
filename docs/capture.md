@@ -53,6 +53,13 @@ Capture host syntax is `larp-host --capture IPv4 PORT SECONDS FPS`. Seconds acce
 
 ## Capture ownership and limits
 
+Since [full-resolution streaming](streaming.md), `ScreenCapture::next` lends out
+PipeWire's own buffer until `release` or the following `next`, instead of
+converting into caller storage. The host releases it as soon as the frame is
+encoded. PipeWire negotiates two through four buffers and is asked for three.
+The rest of this section describes the milestone-three interface; its format
+checks and buffer limits still apply.
+
 `ScreenCapture::next` accepts caller-owned RGB storage and a bounded wait, then returns frame dimensions and a local receipt timestamp. The buffer must have at least 172,800 bytes. Capture does not retain the storage after `next` returns, including on failure. Callers must use each capture instance on one thread.
 
 The implementation drives PipeWire callbacks on the calling thread. It drains available buffers, discards older ones, converts the newest one directly into the caller's storage, and requeues the PipeWire buffer before returning. There is no worker thread, mutex, mailbox, or application frame queue.

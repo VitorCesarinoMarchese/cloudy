@@ -1,0 +1,103 @@
+# Full-resolution streaming
+
+H.264 streams started as 320×180 previews in which every frame stood alone. They
+now go up to 1920×1080 at 60 FPS, and each frame normally describes only what
+changed since the one before it.
+
+```sh
+./build-release/larp-client --view-h264 127.0.0.1 5000 60
+./build-release/larp-host --h264 127.0.0.1 5000 30 30 --adaptive 8000
+```
+
+| Host option | Meaning |
+| --- | --- |
+| `--size WxH` | Largest picture to send, from 2x2 through 1920x1080. Capture keeps the screen's aspect ratio and never upscales; its default is 1920x1080. `--h264-synthetic` uses exactly this size, rounded down to even numbers, and defaults to 320x180 |
+| `--intra` | Make every frame independent, as before. It costs much more bandwidth but needs no recovery |
+| `--adaptive KBPS` | Follow receiver feedback, starting at this bitrate; see [adaptive streaming](adaptive.md) |
+
+Raw `--capture` previews remain limited to 320×180.
+
+## Dependent frames and recovery
+
+The first frame is a keyframe. Later frames depend on the previous one, and no
+keyframe is sent on a schedule. After a loss the receiver cannot decode
+anything until the next keyframe, so it asks for one:
+
+1. The receiver sees a dropped frame, a gap in frame IDs, or a frame that fails
+   its checksum or decoding. It stops passing dependent frames to the decoder
+   and keeps showing the last good picture. These frames count as `Waiting`,
+   not `Corrupt`.
+2. It sends a keyframe request, repeated every 100 ms until a keyframe decodes.
+3. The sender makes its next frame a keyframe. It ignores requests that an
+   earlier keyframe may still satisfy, for up to 250 ms, so repeated requests
+   do not cause a burst of keyframes. If that keyframe is lost as well, the
+   next request produces another.
+
+A still screen produces no captured frames. The capture host therefore repeats
+the last picture every 500 ms, which costs a few hundred bytes. A lost final
+frame is noticed that way, and a receiver that joins late gets its keyframe.
+
+One lost packet now freezes the picture until the keyframe arrives, which takes
+roughly a round trip plus a frame. With `--intra` it costs only that one frame.
+This is a deliberate trade for the lower bitrate.
+
+`Keyframe requests` in the receiver report counts requests sent. The request
+format is in [the protocol reference](protocol.md#keyframe-requests). Without a
+session key, requests are checked only against the connected address, like
+feedback.
+
+## Pacing
+
+Packets are spread over the time left in the frame period after reserving as
+long for the next encode as this one took, to a maximum of 25 ms. Adaptive
+streams finish sooner when the frame is small: they send at 1.5 times the target
+bitrate. A keyframe too large for one period may take up to 60 ms. Previously a
+fixed 75% of the period was added on top of encoding, which held a 1080p stream
+to about 19 FPS on the laptop below.
+
+## Memory
+
+An encoded frame is at most 2 MiB. The sender owns one buffer of that size and
+the receiver one, besides its 4 MiB reassembly buffer. Capture lends the
+compositor's buffer to the encoder instead of copying it, and the receiver hands
+decoded planes straight to the window. There are still no frame queues.
+
+## Measurements
+
+`benchmarks/stream.py` runs a sender and receiver over loopback and reports CPU
+time, peak memory, and bitrate. CPU is a percentage of one core.
+
+```sh
+python3 benchmarks/stream.py build-release -- --adaptive 8000
+```
+
+Intel i5-1235U laptop, 1920×1080 at 30 FPS, 240 frames, Release:
+
+| Host options | Bitrate | Decoded | Sender CPU | Receiver CPU | Sender / receiver peak memory |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `--adaptive 8000` | 7.45 Mbps | 240 | 72.0% | 5.8% | 59 / 43 MiB |
+| none (fixed quality) | 161.86 Mbps | 240 | 106.5% | 49.7% | 60 / 45 MiB |
+| `--intra` | 254.75 Mbps | 239 | 120.4% | 76.3% | 56 / 41 MiB |
+
+The receiver here decodes without a window. Showing the video raises it to about
+10% and 102 MiB.
+
+The test picture changes every pixel in every frame, which is far harder than a
+desktop, and the sender's figure includes drawing it. Use the table to compare
+settings, not to predict the cost of sharing a screen. The
+[log](../benchmarks/results/stream-1080p-laptop.log) has the full output.
+
+## What is tested
+
+- `keyframe-recovery` puts a proxy between a real sender and receiver. It drops
+  one packet of a dependent frame and then the whole keyframe sent in reply,
+  and checks that the picture recovers, that nothing corrupt is accepted, and
+  that only the needed keyframes were sent.
+  It also damages the very first keyframe of a slow stream and checks that the
+  request goes out before a second frame arrives.
+- `h264` encodes and decodes 1920×1080 dependent frames and compares pixels.
+- `render` reads back the pixels that the window draws from decoded planes.
+
+Not tested yet: dependent frames with the NVIDIA encoder and decoder,
+full-resolution capture of a real desktop, and a 1080p stream between two
+machines.

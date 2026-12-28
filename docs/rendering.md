@@ -4,11 +4,16 @@ Milestone 6 adds a resizable window for received raw RGB and H.264 video.
 Local and two-machine Tailscale verification are complete with the software
 codec. Milestone 5's NVIDIA driver leak is a separate matter.
 
+The CPU surface path described under ownership and latency, and its
+measurements, are from milestone 6. The window now uses SDL's renderer: decoded
+YUV planes are uploaded to one texture, and the GPU converts and scales them.
+SDL picks the display system, so on Wayland the window is native. The
+receiver prints the renderer in use on its `Display` line. Video is scaled
+with linear filtering and raw previews with nearest-neighbor.
+
 ## Run a preview
 
-The default build requires SDL3 3.2 or newer and an X11 display. On Wayland,
-run through Xwayland. This CPU presentation path does not support native
-Wayland without Xwayland. Use `-DLARP_RENDER=OFF` for a build without SDL3 or
+The default build requires SDL3 3.2 or newer and a Wayland or X11 display. Use `-DLARP_RENDER=OFF` for a build without SDL3 or
 live-window support. Capture has its own `LARP_CAPTURE` option.
 
 Start the receiver:
@@ -36,8 +41,7 @@ Raw RGB uses the same window:
 
 Both live modes accept a final frame timeout from 1 to 1,000 milliseconds.
 `--view-h264` also accepts `--codec software|nvidia` after the timeout, when
-present. Software is the default. The renderer remains CPU-based with either
-decoder. NVIDIA decoding retains its known driver-leak limitation.
+present. Software is the default. NVIDIA decoding retains its known driver-leak limitation.
 
 Resize the window to fit the desktop. Black bars preserve the frame's aspect
 ratio. Close the window or press Escape to stop before the duration expires.
