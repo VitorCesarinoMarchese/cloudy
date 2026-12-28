@@ -19,7 +19,7 @@ int capture_main(int argc, char **argv, const larp::NetworkOptions &network) {
     const bool inter = h264 && options.coding == FrameCoding::inter;
     if (argc < 6 || (!h264 && argc != 6)) {
         std::cerr << "Usage: larp-host --capture|--h264 IPv4 PORT SECONDS FPS "
-                     "[--size WxH] [--intra] [--codec software|nvidia] [--adaptive KBPS] "
+                     "[--size WxH] [--intra] [--codec software|nvidia|vaapi] [--adaptive KBPS] "
                      "[--key-file PATH] [--bind IPv4]\n";
         return 1;
     }
@@ -33,8 +33,10 @@ int capture_main(int argc, char **argv, const larp::NetworkOptions &network) {
     std::unique_ptr<H264Encoder> encoder;
     Dimensions encoder_size{};
     std::uint64_t encode_us = 0, encoded_bytes = 0;
+    // Asked first, so an unusable codec fails before the user picks a screen.
+    const auto modifiers = importable_modifiers(options.backend);
     std::cout << "Select a screen in the desktop portal.\n" << std::flush;
-    auto capture = open_screen_capture(fps);
+    auto capture = open_screen_capture(fps, modifiers);
     AdaptiveSender feedback(socket, destination, options.bitrate, inter);
     const auto started = Clock::now(), until = started + std::chrono::seconds(seconds);
     auto deadline = started;
@@ -50,13 +52,17 @@ int capture_main(int argc, char **argv, const larp::NetworkOptions &network) {
         last_sent = Clock::now();
     };
     // Encodes with a keyframe when one is due. repeat resends the last picture.
-    auto compress = [&](const PackedPixels *pixels) {
+    auto compress = [&](const CapturedFrame *source) {
         if (options.bitrate)
             encoder->set_bitrate(feedback.bitrate());
         const bool key = !inter || feedback.key_wanted();
         const auto before = now_us();
         const auto size =
-            pixels ? encoder->encode(*pixels, compressed, key) : encoder->repeat(compressed, key);
+            source
+                ? std::visit(
+                      [&](const auto &pixels) { return encoder->encode(pixels, compressed, key); },
+                      source->pixels)
+                : encoder->repeat(compressed, key);
         encode_us += now_us() - before;
         ++id;
         if (key || !is_dependent_frame(std::span(compressed).first(size))) {
@@ -73,13 +79,18 @@ int capture_main(int argc, char **argv, const larp::NetworkOptions &network) {
         const auto captured = capture->next(std::chrono::milliseconds(frames ? 20 : 100));
         frame_started = Clock::now();
         if (captured) {
-            const auto &pixels = captured->pixels;
-            auto fitted =
-                fit_size({pixels.width, pixels.height}, h264 ? options.size : preview_limit);
+            const auto source = std::visit(
+                [](const auto &pixels) { return Dimensions{pixels.width, pixels.height}; },
+                captured->pixels);
+            auto fitted = fit_size(source, h264 ? options.size : preview_limit);
             if (h264) // The smallest size that H.264's halved color planes allow.
                 fitted = {std::max(2U, fitted.width), std::max(2U, fitted.height)};
             if (!frames)
-                std::cout << "Preview: " << fitted.width << 'x' << fitted.height << '\n'
+                std::cout << "Preview: " << fitted.width << 'x' << fitted.height << " from "
+                          << (std::holds_alternative<DmaBufPixels>(captured->pixels)
+                                  ? "GPU memory"
+                                  : "shared memory")
+                          << '\n'
                           << std::flush;
             if (h264) {
                 if (!encoder || encoder_size != fitted) {
@@ -89,12 +100,13 @@ int capture_main(int argc, char **argv, const larp::NetworkOptions &network) {
                     encoder_size = fitted;
                     std::cout << "Encoder: " << encoder->name() << '\n' << std::flush;
                 }
-                const auto data = compress(&pixels);
+                const auto data = compress(&*captured);
                 capture->release(); // Sending can take most of a frame period.
                 transmit(data, captured->received_at_us);
             } else {
                 const auto bytes = raw_header_size + std::size_t(fitted.width) * fitted.height * 3;
-                if (!copy_rgb(pixels, std::span(frame).subspan(raw_header_size), fitted) ||
+                if (!copy_rgb(std::get<PackedPixels>(captured->pixels),
+                              std::span(frame).subspan(raw_header_size), fitted) ||
                     !write_raw_header(std::span(frame).first(bytes), fitted.width, fitted.height))
                     throw std::runtime_error("capture produced an invalid preview layout");
                 ++id;

@@ -7,8 +7,9 @@
 #include <optional>
 #include <span>
 #include <string_view>
+#include <vector>
 namespace larp {
-enum class CodecBackend { software, nvidia };
+enum class CodecBackend { software, nvidia, vaapi };
 CodecBackend parse_codec_backend(std::string_view name);
 inline constexpr std::size_t h264_capacity = 2 * 1024 * 1024;
 struct DecodedSize {
@@ -30,6 +31,8 @@ class H264Encoder {
                        bool key = false);
     // 32-bit pixels of any size, scaled to the constructor's size.
     std::size_t encode(const PackedPixels &source, std::span<std::byte> output, bool key = false);
+    // Pixels already in GPU memory. Requires the VAAPI backend.
+    std::size_t encode(const DmaBufPixels &source, std::span<std::byte> output, bool key = false);
     // Encodes the previous picture again, for recovery while the screen is still.
     std::size_t repeat(std::span<std::byte> output, bool key = false);
 
@@ -54,5 +57,7 @@ class H264Decoder {
     struct Impl;
     std::unique_ptr<Impl> impl_;
 };
+// DRM format modifiers of the 32-bit GPU buffers that this backend can encode directly.
+std::vector<std::uint64_t> importable_modifiers(CodecBackend backend);
 bool is_dependent_frame(std::span<const std::byte> encoded);
 } // namespace larp

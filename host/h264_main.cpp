@@ -13,7 +13,7 @@ int h264_synthetic_main(int argc, char **argv, const larp::NetworkOptions &netwo
     if (argc < 6)
         throw std::invalid_argument(
             "Usage: larp-host --h264-synthetic IPv4 PORT FRAMES FPS "
-            "[--size WxH] [--intra] [--codec software|nvidia] [--adaptive KBPS] "
+            "[--size WxH] [--intra] [--codec software|nvidia|vaapi] [--adaptive KBPS] "
             "[--key-file PATH] [--bind IPv4]");
     const auto destination =
         Endpoint::parse(argv[2], static_cast<std::uint16_t>(number(argv[3], 1, 65535)));

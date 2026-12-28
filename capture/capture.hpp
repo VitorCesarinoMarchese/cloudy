@@ -3,10 +3,12 @@
 #include <chrono>
 #include <memory>
 #include <optional>
+#include <span>
+#include <variant>
 namespace larp {
 // Pixels are borrowed from the capture backend until release() or the next next().
 struct CapturedFrame {
-    PackedPixels pixels;
+    std::variant<PackedPixels, DmaBufPixels> pixels;
     std::uint64_t received_at_us;
 };
 struct CaptureStats {
@@ -20,5 +22,8 @@ class ScreenCapture {
     virtual void release() = 0;
     virtual CaptureStats statistics() const = 0;
 };
-std::unique_ptr<ScreenCapture> open_screen_capture(unsigned fps);
+// Frames arrive as DmaBufPixels only if the source supports one of these DRM format
+// modifiers, and as PackedPixels otherwise.
+std::unique_ptr<ScreenCapture> open_screen_capture(unsigned fps,
+                                                   std::span<const std::uint64_t> modifiers = {});
 } // namespace larp

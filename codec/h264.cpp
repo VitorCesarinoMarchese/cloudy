@@ -1,6 +1,9 @@
 #include "codec/h264.hpp"
 #include "common/bitrate.hpp"
 #include "media/raw_frame.hpp"
+#ifdef LARP_VAAPI
+#include "codec/vaapi.hpp"
+#endif
 extern "C" {
 #include <libavcodec/avcodec.h>
 #include <libavutil/hwcontext.h>
@@ -11,13 +14,18 @@ extern "C" {
 #include <cstring>
 #include <limits>
 #include <stdexcept>
+#include <string>
+#include <utility>
+#include <vector>
 namespace larp {
 CodecBackend parse_codec_backend(std::string_view name) {
     if (name == "software")
         return CodecBackend::software;
     if (name == "nvidia")
         return CodecBackend::nvidia;
-    throw std::invalid_argument("codec must be software or nvidia");
+    if (name == "vaapi")
+        return CodecBackend::vaapi;
+    throw std::invalid_argument("codec must be software, nvidia, or vaapi");
 }
 namespace {
 struct ContextDelete {
@@ -144,24 +152,48 @@ struct H264Encoder::Impl {
     Packet output = packet();
     Scale scale;
     std::uint32_t width, height;
+    unsigned fps;
     CodecBackend backend;
     FrameCoding coding;
     std::int64_t pts = 0;
-    Impl(std::uint32_t w, std::uint32_t h, unsigned fps, CodecBackend selected,
+    bool force_key = false, low_power = false;
+    std::vector<std::byte> padded;
+#ifdef LARP_VAAPI
+    std::unique_ptr<VaapiConverter> converter;
+#endif
+    Impl(std::uint32_t w, std::uint32_t h, unsigned rate, CodecBackend selected,
          std::uint32_t bitrate, FrameCoding frames)
-        : width(w), height(h), backend(selected), coding(frames) {
+        : width(w), height(h), fps(rate), backend(selected), coding(frames) {
         if (!dimensions(w, h) || fps < 1 || fps > 60)
             throw std::invalid_argument(
                 "H.264 requires 2x2 through 1920x1080 pixels and 1..60 FPS");
         if (bitrate &&
-            (backend != CodecBackend::software || bitrate < min_bitrate || bitrate > max_bitrate))
+            (backend == CodecBackend::nvidia || bitrate < min_bitrate || bitrate > max_bitrate))
             throw std::invalid_argument(
-                "adaptive bitrate requires software encoding at 128..8000 kbps");
-        const auto *codec = avcodec_find_encoder_by_name(
-            backend == CodecBackend::nvidia ? "h264_nvenc" : "libx264");
+                "adaptive bitrate requires software or VAAPI encoding at 128..8000 kbps");
+#ifdef LARP_VAAPI
+        if (backend == CodecBackend::vaapi)
+            converter = std::make_unique<VaapiConverter>(w & ~1U, h & ~1U);
+#else
+        if (backend == CodecBackend::vaapi)
+            throw std::runtime_error("this build does not include VAAPI");
+#endif
+        open(bitrate);
+        if (backend == CodecBackend::vaapi)
+            return; // The converter supplies pictures.
+        input->format = ctx->pix_fmt;
+        input->width = ctx->width;
+        input->height = ctx->height;
+        check(av_frame_get_buffer(input.get(), 32));
+    }
+    void open(std::uint32_t bitrate) {
+        const auto *codec =
+            avcodec_find_encoder_by_name(backend == CodecBackend::nvidia  ? "h264_nvenc"
+                                         : backend == CodecBackend::vaapi ? "h264_vaapi"
+                                                                          : "libx264");
         ctx = context(codec);
-        ctx->width = static_cast<int>(w & ~1U);
-        ctx->height = static_cast<int>(h & ~1U);
+        ctx->width = static_cast<int>(width & ~1U);
+        ctx->height = static_cast<int>(height & ~1U);
         ctx->pix_fmt = AV_PIX_FMT_YUV420P;
         ctx->time_base = AVRational{1, static_cast<int>(fps)};
         ctx->framerate = AVRational{static_cast<int>(fps), 1};
@@ -184,14 +216,30 @@ struct H264Encoder::Impl {
             check(av_opt_set_int(ctx->priv_data, "forced-idr", 1, 0));
             if (!intra)
                 ctx->gop_size = -1; // NVENC's infinite GOP.
+#ifdef LARP_VAAPI
+        } else if (backend == CodecBackend::vaapi) {
+            ctx->pix_fmt = AV_PIX_FMT_VAAPI;
+            ctx->hw_frames_ctx = av_buffer_ref(converter->frames());
+            if (!ctx->hw_frames_ctx)
+                throw std::bad_alloc();
+            check(av_opt_set_int(ctx->priv_data, "async_depth", 1, 0));
+            check(av_opt_set(ctx->priv_data, "sei", "0", 0));
+            check(av_opt_set_int(ctx->priv_data, "low_power", low_power, 0));
+            if (bitrate) {
+                // VBR, because CBR pads a still picture up to the full bitrate.
+                check(av_opt_set(ctx->priv_data, "rc_mode", "VBR", 0));
+                limit(bitrate);
+            } else {
+                check(av_opt_set(ctx->priv_data, "rc_mode", "CQP", 0));
+                check(av_opt_set_int(ctx->priv_data, "qp", 23, 0));
+            }
+#endif
         } else {
             check(av_opt_set(ctx->priv_data, "preset", "ultrafast", 0));
             check(av_opt_set(ctx->priv_data, "tune", "zerolatency", 0));
-            if (bitrate) {
-                ctx->bit_rate = bitrate;
-                ctx->rc_max_rate = bitrate;
-                ctx->rc_buffer_size = buffer_size(bitrate, fps);
-            } else
+            if (bitrate)
+                limit(bitrate);
+            else
                 check(av_opt_set(ctx->priv_data, "crf", "23", 0));
             check(av_opt_set(ctx->priv_data, "x264-params",
                              intra
@@ -200,15 +248,22 @@ struct H264Encoder::Impl {
                              0));
             check(av_opt_set_int(ctx->priv_data, "forced-idr", 1, 0));
         }
-        check(avcodec_open2(ctx.get(), codec, nullptr));
-        input->format = ctx->pix_fmt;
-        input->width = ctx->width;
-        input->height = ctx->height;
-        check(av_frame_get_buffer(input.get(), 32));
+        const auto opened = avcodec_open2(ctx.get(), codec, nullptr);
+        if (opened < 0 && backend == CodecBackend::vaapi && !low_power) {
+            low_power = true; // Some Intel GPUs encode only through this entry point.
+            open(bitrate);
+            return;
+        }
+        check(opened);
+    }
+    void limit(std::uint32_t bitrate) {
+        ctx->bit_rate = bitrate;
+        ctx->rc_max_rate = bitrate;
+        ctx->rc_buffer_size = buffer_size(bitrate);
     }
     // One frame of buffering keeps intra frames equal. Dependent coding needs
     // room for a keyframe that is several times larger than the average.
-    int buffer_size(std::uint32_t bitrate, unsigned fps) const {
+    int buffer_size(std::uint32_t bitrate) const {
         return static_cast<int>(bitrate / fps * (coding == FrameCoding::intra ? 1 : 4));
     }
     void load(const std::byte *data, std::uint32_t w, std::uint32_t h, std::uint32_t stride,
@@ -232,12 +287,21 @@ H264Encoder::H264Encoder(std::uint32_t w, std::uint32_t h, unsigned fps, CodecBa
 H264Encoder::~H264Encoder() = default;
 void H264Encoder::set_bitrate(std::uint32_t bitrate) {
     auto &s = *impl_;
-    if (s.backend != CodecBackend::software || !s.ctx->rc_max_rate || bitrate < min_bitrate ||
+    if (s.backend == CodecBackend::nvidia || !s.ctx->rc_max_rate || bitrate < min_bitrate ||
         bitrate > max_bitrate)
-        throw std::invalid_argument("bitrate changes require an adaptive software encoder");
-    s.ctx->bit_rate = bitrate;
-    s.ctx->rc_max_rate = bitrate;
-    s.ctx->rc_buffer_size = s.buffer_size(bitrate, static_cast<unsigned>(s.ctx->framerate.num));
+        throw std::invalid_argument("bitrate changes require an adaptive encoder");
+    if (s.backend == CodecBackend::software) {
+        s.limit(bitrate);
+        return;
+    }
+    // FFmpeg fixes the VAAPI rate when the encoder opens, and reopening costs a
+    // keyframe. Follow every reduction, but let small increases add up first.
+    const auto current = s.ctx->rc_max_rate;
+    if (bitrate < current ||
+        (bitrate > current && (bitrate >= current + current / 4 || bitrate == max_bitrate))) {
+        s.open(bitrate);
+        s.force_key = true;
+    }
 }
 std::string_view H264Encoder::name() const {
     return impl_->ctx->codec->name;
@@ -247,15 +311,44 @@ std::size_t H264Encoder::encode(std::span<const std::byte> rgb, std::span<std::b
     auto &s = *impl_;
     if (rgb.size() != std::size_t(s.width) * s.height * 3)
         throw std::invalid_argument("invalid H.264 encode buffer size");
+#ifdef LARP_VAAPI
+    if (s.converter) { // Only synthetic video is RGB24, so an extra copy is acceptable.
+        s.padded.resize(std::size_t(s.width) * s.height * 4);
+        for (std::size_t i = 0; i < std::size_t(s.width) * s.height; ++i)
+            for (std::size_t c = 0; c < 3; ++c)
+                s.padded[i * 4 + c] = rgb[i * 3 + c];
+        s.converter->convert(
+            PackedPixels{s.padded, s.width, s.height, s.width * 4, PixelOrder::rgbx},
+            s.input.get());
+        return s.submit(output, key);
+    }
+#endif
     s.load(rgb.data(), s.width, s.height, s.width * 3, AV_PIX_FMT_RGB24);
     return s.submit(output, key);
 }
 std::size_t H264Encoder::encode(const PackedPixels &source, std::span<std::byte> output, bool key) {
     if (!valid_pixels(source))
         throw std::invalid_argument("invalid H.264 source pixels");
+#ifdef LARP_VAAPI
+    if (impl_->converter) {
+        impl_->converter->convert(source, impl_->input.get());
+        return impl_->submit(output, key);
+    }
+#endif
     impl_->load(source.bytes.data(), source.width, source.height, source.stride,
                 source.order == PixelOrder::bgrx ? AV_PIX_FMT_BGR0 : AV_PIX_FMT_RGB0);
     return impl_->submit(output, key);
+}
+std::size_t H264Encoder::encode([[maybe_unused]] const DmaBufPixels &source,
+                                [[maybe_unused]] std::span<std::byte> output,
+                                [[maybe_unused]] bool key) {
+#ifdef LARP_VAAPI
+    if (impl_->converter) {
+        impl_->converter->convert(source, impl_->input.get());
+        return impl_->submit(output, key);
+    }
+#endif
+    throw std::logic_error("GPU buffers require the VAAPI encoder");
 }
 std::size_t H264Encoder::repeat(std::span<std::byte> output, bool key) {
     if (!impl_->pts)
@@ -265,7 +358,7 @@ std::size_t H264Encoder::repeat(std::span<std::byte> output, bool key) {
 std::size_t H264Encoder::Impl::submit(std::span<std::byte> target, bool key) {
     if (target.size() < h264_capacity)
         throw std::invalid_argument("invalid H.264 encode buffer size");
-    key = key || coding == FrameCoding::intra || !pts;
+    key = key || coding == FrameCoding::intra || !pts || std::exchange(force_key, false);
     input->pict_type = key ? AV_PICTURE_TYPE_I : AV_PICTURE_TYPE_NONE;
     input->pts = pts++;
     check(avcodec_send_frame(ctx.get(), input.get()));
@@ -289,6 +382,13 @@ std::size_t H264Encoder::Impl::submit(std::span<std::byte> target, bool key) {
     if (avcodec_receive_packet(ctx.get(), output.get()) != AVERROR(EAGAIN))
         throw std::runtime_error("H.264 encoder buffered unexpected output");
     return result.size();
+}
+std::vector<std::uint64_t> importable_modifiers([[maybe_unused]] CodecBackend backend) {
+#ifdef LARP_VAAPI
+    if (backend == CodecBackend::vaapi)
+        return vaapi_import_modifiers();
+#endif
+    return {};
 }
 bool is_dependent_frame(std::span<const std::byte> encoded) {
     return encoded.size() > raw_header_size && raw_detail::get(encoded, 4) == dependent_format;

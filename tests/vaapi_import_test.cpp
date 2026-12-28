@@ -1,0 +1,132 @@
+// Encodes pictures straight from GPU buffers, as screen capture delivers them.
+#include "codec/h264.hpp"
+#include <cstdlib>
+#include <fcntl.h>
+#include <gbm.h>
+#include <iostream>
+#include <stdexcept>
+#include <unistd.h>
+#include <vector>
+#define CHECK(x)                                                                                   \
+    do {                                                                                           \
+        if (!(x))                                                                                  \
+            throw std::runtime_error(#x);                                                          \
+    } while (false)
+namespace {
+constexpr std::uint32_t width = 1920, height = 1080;
+struct Descriptor {
+    int fd;
+    ~Descriptor() {
+        if (fd >= 0)
+            close(fd);
+    }
+};
+struct DeviceDelete {
+    void operator()(gbm_device *p) const {
+        gbm_device_destroy(p);
+    }
+};
+struct ObjectDelete {
+    void operator()(gbm_bo *p) const {
+        gbm_bo_destroy(p);
+    }
+};
+// Three color bands, each larger than any chroma or scaling blur.
+unsigned channel(std::uint32_t x, unsigned index) {
+    constexpr unsigned bands[3][3]{{180, 30, 60}, {10, 160, 230}, {70, 200, 20}};
+    return bands[std::min(x / 640, 2U)][index];
+}
+void paint(gbm_bo *buffer) {
+    std::uint32_t stride = 0;
+    void *token = nullptr;
+    auto *pixels = static_cast<std::uint8_t *>(
+        gbm_bo_map(buffer, 0, 0, width, height, GBM_BO_TRANSFER_WRITE, &stride, &token));
+    CHECK(pixels);
+    for (std::uint32_t y = 0; y < height; ++y)
+        for (std::uint32_t x = 0; x < width; ++x)
+            for (unsigned c = 0; c < 3; ++c) // Stored as B, G, R, X.
+                pixels[std::size_t(y) * stride + x * 4 + c] =
+                    static_cast<std::uint8_t>(channel(x, 2 - c));
+    gbm_bo_unmap(buffer, token);
+}
+// The source rectangle starts at source_x and fills the picture.
+void expect(const std::vector<std::byte> &rgb, std::uint32_t picture_width,
+            std::uint32_t picture_height, std::uint32_t source_x, std::uint32_t source_width) {
+    for (std::uint32_t band = 0; band < 3; ++band) {
+        const auto center = band * 640 + 320;
+        if (center < source_x || center >= source_x + source_width)
+            continue;
+        const auto x = (center - source_x) * picture_width / source_width;
+        for (unsigned c = 0; c < 3; ++c) {
+            const auto actual = std::to_integer<int>(
+                rgb[(std::size_t(picture_height / 2) * picture_width + x) * 3 + c]);
+            CHECK(std::abs(actual - static_cast<int>(channel(center, c))) <= 6);
+        }
+    }
+}
+} // namespace
+int main() {
+    using namespace larp;
+    const Descriptor card{open("/dev/dri/renderD128", O_RDWR | O_CLOEXEC)};
+    CHECK(card.fd >= 0);
+    const std::unique_ptr<gbm_device, DeviceDelete> device(gbm_create_device(card.fd));
+    CHECK(device);
+    const auto modifiers = importable_modifiers(CodecBackend::vaapi);
+    CHECK(!modifiers.empty() && importable_modifiers(CodecBackend::software).empty());
+    std::vector<std::byte> encoded(h264_capacity);
+    for (const auto modifier : modifiers) {
+        const std::unique_ptr<gbm_bo, ObjectDelete> buffer(gbm_bo_create_with_modifiers(
+            device.get(), width, height, GBM_FORMAT_XRGB8888, &modifier, 1));
+        CHECK(buffer);
+        paint(buffer.get());
+        const Descriptor shared{gbm_bo_get_fd(buffer.get())};
+        CHECK(shared.fd >= 0);
+        DmaBufPixels pixels{shared.fd,
+                            gbm_bo_get_modifier(buffer.get()),
+                            {width, height},
+                            0,
+                            0,
+                            width,
+                            height,
+                            static_cast<std::uint32_t>(gbm_bo_get_plane_count(buffer.get())),
+                            {},
+                            PixelOrder::bgrx};
+        CHECK(pixels.plane_count >= 1 && pixels.plane_count <= 4);
+        for (std::uint32_t i = 0; i < pixels.plane_count; ++i)
+            pixels.planes[i] = {gbm_bo_get_offset(buffer.get(), static_cast<int>(i)),
+                                gbm_bo_get_stride_for_plane(buffer.get(), static_cast<int>(i))};
+        for (const auto size : {Dimensions{1920, 1080}, Dimensions{640, 360}}) {
+            H264Encoder encoder(size.width, size.height, 30, CodecBackend::vaapi, 4000000,
+                                FrameCoding::inter);
+            H264Decoder decoder;
+            std::vector<std::byte> rgb(std::size_t(size.width) * size.height * 3);
+            auto bytes = encoder.encode(pixels, encoded);
+            CHECK(decoder.decode(std::span(encoded).first(bytes), rgb));
+            expect(rgb, size.width, size.height, 0, width);
+            // Repeating must not need the capture buffer any more.
+            bytes = encoder.repeat(encoded);
+            CHECK(is_dependent_frame(std::span(encoded).first(bytes)));
+            CHECK(decoder.decode(std::span(encoded).first(bytes), rgb));
+            expect(rgb, size.width, size.height, 0, width);
+            auto cropped = pixels;
+            cropped.x = 640;
+            cropped.width = 1280;
+            cropped.height = 720;
+            bytes = encoder.encode(cropped, encoded);
+            CHECK(decoder.decode(std::span(encoded).first(bytes), rgb));
+            expect(rgb, size.width, size.height, 640, 1280);
+            cropped.x = 641;
+            bool rejected = false;
+            try {
+                encoder.encode(cropped, encoded);
+            } catch (const std::invalid_argument &) {
+                rejected = true;
+            }
+            CHECK(rejected);
+            for (int i = 0; i < 200; ++i) // Imports must not accumulate.
+                bytes = encoder.encode(pixels, encoded);
+        }
+        std::cout << "Encoded from a GPU buffer with modifier 0x" << std::hex << modifier
+                  << std::dec << ", planes: " << pixels.plane_count << '\n';
+    }
+}

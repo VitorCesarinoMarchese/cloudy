@@ -1,5 +1,6 @@
 #pragma once
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <span>
@@ -17,6 +18,28 @@ struct PackedPixels {
     std::uint32_t width, height, stride;
     PixelOrder order;
 };
+// The same pixels in GPU memory, described by a borrowed Linux DMA-BUF. The
+// visible picture is the width x height area at (x, y) of the whole buffer.
+struct DmaBufPixels {
+    struct Plane {
+        std::uint32_t offset, stride;
+    };
+    int fd;
+    std::uint64_t modifier;
+    Dimensions buffer;
+    std::uint32_t x, y, width, height;
+    std::uint32_t plane_count; // Compressed layouts add metadata planes.
+    std::array<Plane, 4> planes;
+    PixelOrder order;
+};
+inline bool valid_pixels(const DmaBufPixels &source) {
+    return source.fd >= 0 && source.width && source.height && source.buffer.width <= 4096 &&
+           source.buffer.height <= 4096 &&
+           std::uint64_t(source.x) + source.width <= source.buffer.width &&
+           std::uint64_t(source.y) + source.height <= source.buffer.height &&
+           source.plane_count >= 1 && source.plane_count <= source.planes.size() &&
+           source.planes[0].stride;
+}
 // Largest size inside the limit with the source's aspect ratio. Never upscales.
 inline Dimensions fit_size(Dimensions source, Dimensions limit) {
     if (!source.width || !source.height)
