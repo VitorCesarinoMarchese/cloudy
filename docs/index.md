@@ -27,7 +27,7 @@ work is deferred.
 - [x] 5. NVENC and NVDEC acceleration, with a known NVIDIA driver leak. [[nvidia-leak-investigation|Leak investigation]]
 - [x] 6. Low-latency Linux rendering. [[rendering|Rendering guide]]
 - [x] 7. Network telemetry and adaptive bitrate. [[adaptive|Adaptive streaming]]
-- [ ] 8. Windows capture abstraction. Unimplemented and deferred.
+- [ ] 8. Windows capture abstraction. Works on a virtual desktop in CI, not yet on a real monitor. [[windows|Windows guide]]
 - [ ] 9. Windows hardware encoding and decoding. Unimplemented and deferred.
 - [ ] 10. Windows rendering and Winsock transport. Works in CI, not yet on a real display. [[windows|Windows guide]]
 - [ ] 11. Linux and Windows interoperability. Unimplemented and deferred.
