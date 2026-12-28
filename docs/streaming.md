@@ -56,6 +56,41 @@ bitrate. A keyframe too large for one period may take up to 60 ms. Previously a
 fixed 75% of the period was added on top of encoding, which held a 1080p stream
 to about 19 FPS on the laptop below.
 
+That spreading protects small network queues but delays every frame, even on a
+link with plenty of room. The sender therefore shortens it while nothing is lost.
+After two seconds the speed doubles, then again every second up to 16 times. No
+frame leaves faster than 300 Mbit/s. A keyframe request or reported loss restores
+the careful speed. The next attempt waits 10 seconds, and that wait doubles after
+each further failure up to 320 seconds. So on a link that cannot take the
+speed, an attempt costs a few lost frames, and attempts become rare. `--intra`
+without `--adaptive` gets no replies and always stays careful.
+
+## Latency
+
+`benchmarks/latency.py` relays a real stream and times each frame from the start
+of encoding to its last packet:
+
+```sh
+python3 benchmarks/latency.py build-release -- --adaptive 8000
+```
+
+Medians on the laptop below, 1920×1080 at 30 FPS after an 8-second warmup:
+
+| | Before | After |
+| --- | ---: | ---: |
+| Convert and encode, software | 8.5 ms | 5.2 ms |
+| First to last packet, software | 7.7 ms | 0.2 ms |
+| Total, software | 16.2 ms | 5.4 ms |
+| Total, `--codec vaapi` | 17.6 ms | 10.3 ms |
+
+Software encoding now splits a picture into up to four slices, one per thread,
+for pictures of at least 640×360. This shortens the frame but costs more in
+total: the sender rose from about 70% to 85% of one core.
+
+The [log](../benchmarks/results/latency-1080p-laptop.log) has the percentiles.
+This is not glass-to-glass latency. It leaves out capture, the network, decoding
+(about 1.6 ms) and display.
+
 ## Memory
 
 An encoded frame is at most 2 MiB. The sender owns one buffer of that size and

@@ -57,7 +57,7 @@ This is additive increase and multiplicative decrease. For example, congestion c
 
 A target average bitrate does not prevent a single picture from creating a packet burst. The local constrained-link benchmark initially observed startup loss even after adding packet spacing.
 
-The final adaptive path combines two measures. The encoder's VBV buffer holds roughly one frame's target bits instead of half a second's. The sender spaces packets across a window of three quarters of a frame period, capped at 25 ms.
+The final adaptive path combines two measures. The encoder's VBV buffer holds roughly one frame's target bits instead of half a second's. The sender spaces packets across a window of three quarters of a frame period, capped at 25 ms. On a link that stays free of loss, the sender later shortens this window; see [pacing](../streaming.md#pacing).
 
 `send_frame` divides the requested window by packet count. The first packet sends immediately, so the ideal last-packet time is slightly shorter than the full window. Each later deadline starts from the preceding actual send, preventing catch-up bursts when scheduling slips.
 

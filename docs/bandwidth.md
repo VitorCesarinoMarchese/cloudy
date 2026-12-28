@@ -49,7 +49,8 @@ transition, not from an earlier probing peak.
 ## Sender changes
 
 The pacing window and buffer size below were later refined for full-resolution
-video; see [pacing](streaming.md#pacing). Streams with dependent frames use a VBV
+video, and links that prove clean now get faster sending; see
+[pacing](streaming.md#pacing). Streams with dependent frames use a VBV
 buffer of four frames, which leaves room for a keyframe.
 
 Adaptive H.264 now spreads a frame's packets over three quarters of a frame

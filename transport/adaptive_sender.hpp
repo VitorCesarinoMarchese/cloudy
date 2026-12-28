@@ -1,6 +1,7 @@
 #pragma once
 #include "common/runtime.hpp"
 #include "transport/rate_control.hpp"
+#include "transport/send_speed.hpp"
 #include "transport/session.hpp"
 #include <iomanip>
 #include <iostream>
@@ -11,6 +12,7 @@ class AdaptiveSender {
     SessionSocket &socket_;
     Endpoint destination_;
     std::optional<RateControl> control_;
+    SendSpeed speed_{now_us()};
     std::uint64_t generation_;
     std::uint64_t key_frame_ = 0, key_sent_us_ = 0;
     bool listen_, key_wanted_ = false;
@@ -67,6 +69,7 @@ class AdaptiveSender {
     // assumed to need as long to encode, plus 2 ms for late wakeups. Only a keyframe that is large
     // for the target bitrate may run past it, at 1.5 times that bitrate, but it finishes before
     // receivers expire it.
+    // SendSpeed then shortens the result on links that prove clean.
     std::chrono::nanoseconds pacing(std::size_t bytes, std::chrono::nanoseconds period,
                                     Clock::time_point due, Clock::time_point started) const {
         using std::chrono::milliseconds, std::chrono::nanoseconds;
@@ -75,11 +78,14 @@ class AdaptiveSender {
         const nanoseconds available =
             std::max(due, started) + period - now - (now - started) - milliseconds(2);
         const auto fitting = std::clamp(available, std::min(usual, period / 4), usual);
+        if (!control_ && !listen_)
+            return fitting; // Without any replies, a loss would go unnoticed.
         if (!control_ || !listen_)
-            return fitting;
+            return speed_.window(fitting, bytes);
         const nanoseconds needed(std::uint64_t(bytes) * 8 * 1000000000 / 3 * 2 / bitrate());
-        return needed > period ? std::min(needed, nanoseconds(milliseconds(60)))
-                               : std::min(needed, fitting);
+        return speed_.window(needed > period ? std::min(needed, nanoseconds(milliseconds(60)))
+                                             : std::min(needed, fitting),
+                             bytes);
     }
     void wait_until(Clock::time_point deadline) {
         if (!control_ && !socket_.secured() && !listen_) {
@@ -90,6 +96,7 @@ class AdaptiveSender {
             socket_.service();
             synchronize();
             if (control_ || listen_) {
+                speed_.tick(now_us());
                 if (control_) {
                     auto now = now_us();
                     const auto before = control_->bitrate();
@@ -116,8 +123,10 @@ class AdaptiveSender {
                         if (!listen_) // Every frame is already a keyframe.
                             continue;
                         // Ignore it while a newer keyframe may still be in flight.
-                        if (*newest >= key_frame_ || now_us() - key_sent_us_ >= 250000)
+                        if (*newest >= key_frame_ || now_us() - key_sent_us_ >= 250000) {
                             key_wanted_ = true;
+                            speed_.lost(now_us());
+                        }
                         continue;
                     }
                     if (!control_)
@@ -127,8 +136,11 @@ class AdaptiveSender {
                         reject();
                         continue;
                     }
-                    if (control_->accept(*feedback, now_us()))
+                    if (control_->accept(*feedback, now_us())) {
+                        if (control_->packet_loss > 0 || control_->frame_loss > 0)
+                            speed_.lost(now_us());
                         report();
+                    }
                 }
             }
             if (Clock::now() >= deadline)
