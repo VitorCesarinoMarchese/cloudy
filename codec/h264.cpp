@@ -15,6 +15,7 @@ extern "C" {
 #include <limits>
 #include <stdexcept>
 #include <string>
+#include <thread>
 #include <utility>
 #include <vector>
 namespace larp {
@@ -65,6 +66,7 @@ bool dimensions(std::uint32_t w, std::uint32_t h) {
 // Macroblock-aligned size of the largest supported picture.
 constexpr int max_coded_width = 1920, max_coded_height = 1088;
 constexpr std::uint32_t independent_format = 0x00010001, dependent_format = 0x00010002;
+constexpr unsigned max_slices = 4;
 enum class AccessUnit { invalid, independent, dependent };
 AccessUnit inspect(std::span<const std::byte> bytes) {
     auto prefix = [&](std::size_t i) -> std::size_t {
@@ -98,12 +100,12 @@ AccessUnit inspect(std::span<const std::byte> bytes) {
             pps = true;
             break;
         case 5:
-            if (!pps || idr)
+            if (!pps || slice)
                 return AccessUnit::invalid;
             idr = true;
             break;
         case 1:
-            if (sps || pps || idr || slice)
+            if (sps || pps || idr)
                 return AccessUnit::invalid;
             slice = true;
             break;
@@ -122,6 +124,13 @@ AccessUnit inspect(std::span<const std::byte> bytes) {
     if (sps && pps && idr)
         return AccessUnit::independent;
     return slice ? AccessUnit::dependent : AccessUnit::invalid;
+}
+// Splitting a picture between threads shortens encoding without delaying output.
+// Small pictures are not worth the synchronization.
+int encoder_threads(std::uint32_t width, std::uint32_t height) {
+    if (std::uint64_t(width) * height < 640 * 360)
+        return 1;
+    return static_cast<int>(std::clamp(std::thread::hardware_concurrency() / 2, 1U, max_slices));
 }
 Context context(const AVCodec *codec) {
     if (!codec)
@@ -149,6 +158,7 @@ Packet packet() {
 struct H264Encoder::Impl {
     Context ctx;
     Frame input = frame();
+    Frame source = frame();
     Packet output = packet();
     Scale scale;
     std::uint32_t width, height;
@@ -241,11 +251,12 @@ struct H264Encoder::Impl {
                 limit(bitrate);
             else
                 check(av_opt_set(ctx->priv_data, "crf", "23", 0));
-            check(av_opt_set(ctx->priv_data, "x264-params",
-                             intra
-                                 ? "repeat-headers=1:annexb=1:keyint=1:threads=1"
-                                 : "repeat-headers=1:annexb=1:keyint=infinite:scenecut=0:threads=1",
-                             0));
+            const auto threads = encoder_threads(width, height);
+            const auto parameters = std::string("repeat-headers=1:annexb=1:") +
+                                    (intra ? "keyint=1" : "keyint=infinite:scenecut=0") +
+                                    (threads > 1 ? ":sliced-threads=1" : "") +
+                                    ":threads=" + std::to_string(threads);
+            check(av_opt_set(ctx->priv_data, "x264-params", parameters.c_str(), 0));
             check(av_opt_set_int(ctx->priv_data, "forced-idr", 1, 0));
         }
         const auto opened = avcodec_open2(ctx.get(), codec, nullptr);
@@ -269,15 +280,47 @@ struct H264Encoder::Impl {
     void load(const std::byte *data, std::uint32_t w, std::uint32_t h, std::uint32_t stride,
               AVPixelFormat format) {
         check(av_frame_make_writable(input.get()));
-        scale.reset(sws_getCachedContext(scale.release(), static_cast<int>(w), static_cast<int>(h),
-                                         format, ctx->width, ctx->height, ctx->pix_fmt,
-                                         SWS_FAST_BILINEAR, nullptr, nullptr, nullptr));
+        const auto wide = static_cast<int>(w), high = static_cast<int>(h);
+        auto &from = *source;
+        if (!scale || from.width != wide || from.height != high || from.format != format)
+            open_scale(wide, high, format);
+        from.width = wide;
+        from.height = high;
+        from.format = format;
+        // Lent for this call only. libswscale would copy a picture that has no
+        // reference count, so give it one that frees nothing.
+        auto *pixels = reinterpret_cast<std::uint8_t *>(const_cast<std::byte *>(data));
+        from.buf[0] = av_buffer_create(
+            pixels, std::size_t(stride) * h, [](void *, std::uint8_t *) {}, nullptr,
+            AV_BUFFER_FLAG_READONLY);
+        if (!from.buf[0])
+            throw std::bad_alloc();
+        from.data[0] = pixels;
+        from.linesize[0] = static_cast<int>(stride);
+        const auto result = sws_scale_frame(scale.get(), input.get(), &from);
+        av_buffer_unref(&from.buf[0]);
+        from.data[0] = nullptr;
+        check(result);
+    }
+    void open_scale(int w, int h, AVPixelFormat format) {
+        scale.reset(sws_alloc_context());
         if (!scale)
-            throw std::runtime_error("cannot create RGB conversion");
-        const std::uint8_t *source[4] = {reinterpret_cast<const std::uint8_t *>(data)};
-        const int strides[4] = {static_cast<int>(stride)};
-        check(sws_scale(scale.get(), source, strides, 0, static_cast<int>(h), input->data,
-                        input->linesize));
+            throw std::bad_alloc();
+        const auto set = [&](const char *name, std::int64_t value) {
+            check(av_opt_set_int(scale.get(), name, value, 0));
+        };
+        set("srcw", w);
+        set("srch", h);
+        set("src_format", format);
+        set("dstw", ctx->width);
+        set("dsth", ctx->height);
+        set("dst_format", ctx->pix_fmt);
+        set("sws_flags", SWS_FAST_BILINEAR);
+        set("threads", encoder_threads(width, height));
+        if (const auto result = sws_init_context(scale.get(), nullptr, nullptr); result < 0) {
+            scale.reset();
+            check(result);
+        }
     }
     std::size_t submit(std::span<std::byte> output, bool key);
 };

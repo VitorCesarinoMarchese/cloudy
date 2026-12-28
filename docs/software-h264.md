@@ -40,13 +40,13 @@ Restart the receiver before each host session. The source endpoint remains pinne
 
 `codec/h264.hpp` exposes caller-owned RGB and encoded buffers. FFmpeg objects stay inside the implementation and use RAII deleters. The UDP layer still treats media as opaque bytes.
 
-The encoder uses libx264, YUV420P, CRF 23, the ultrafast preset, and the zerolatency tune. It has one thread, no B-frames, and a GOP of one. Every access unit contains SPS, PPS, and one IDR picture. Each complete frame can decode independently, including after a lost frame or a late join. This uses more bandwidth than inter-frame compression. It avoids a keyframe wait and gives us a recovery baseline before hardware encoding.
+The encoder uses libx264, YUV420P, CRF 23, the ultrafast preset, and the zerolatency tune. It has no B-frames, and a GOP of one. Every access unit contains SPS, PPS, and one IDR picture. Each complete frame can decode independently, including after a lost frame or a late join. Pictures of at least 640×360 are split into up to four slices, each encoded by its own thread. This uses more bandwidth than inter-frame compression. It avoids a keyframe wait and gives us a recovery baseline before hardware encoding.
 
 RGB input remains limited to the existing 320 by 180 capture preview. Dimensions must be at least two pixels. Odd dimensions scale down to the nearest even dimensions for YUV420P. Conversion uses libswscale with its default BT.601 coefficients and limited-range YUV. H.264 is lossy, so decoded RGB is not byte-identical to its source.
 
 Encoding must produce exactly one packet immediately. Decoding must produce exactly one image. Unexpected delayed or extra output is an error. This deliberately supports the milestone's stream profile rather than arbitrary H.264 files. The implementation follows FFmpeg's [send and receive API](https://ffmpeg.org/doxygen/trunk/group__lavc__encdec.html).
 
-The receiver flushes codec state before each access unit. It rejects frames lacking their own parameter sets, inter-frame pictures, multiple IDR NAL units, more than eight NAL units, dimension mismatches, non-YUV420P output, and decoder-reported corruption. No decoder retry queue exists.
+The receiver flushes codec state before each access unit. It rejects frames lacking their own parameter sets, slices of a dependent picture inside a keyframe, more than eight NAL units, dimension mismatches, non-YUV420P output, and decoder-reported corruption. No decoder retry queue exists.
 
 ## Media envelope
 
