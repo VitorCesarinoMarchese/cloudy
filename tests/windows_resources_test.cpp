@@ -1,57 +1,86 @@
 // LeakSanitizer does not support Windows. Repeats each owner's full lifecycle
-// and requires a stable handle count and bounded private memory instead.
+// and requires that handles and live heap allocations stop growing instead.
 #include "codec/h264.hpp"
 #include "platform/private_file.hpp"
 #include "platform/udp.hpp"
-#include <windows.h>
-#include <psapi.h>
+#include <cstdlib>
 #include <filesystem>
 #include <iostream>
 #include <stdexcept>
 #include <string>
 #include <vector>
+#include <windows.h>
 namespace {
 struct Usage {
     DWORD handles;
-    std::size_t bytes;
+    std::size_t bytes; // Live heap allocations.
 };
+std::size_t live_heap_bytes() {
+    HANDLE heaps[64]{};
+    const auto count = GetProcessHeaps(64, heaps);
+    if (!count || count > 64)
+        throw std::runtime_error("cannot list heaps");
+    std::size_t total = 0;
+    for (DWORD i = 0; i < count; ++i) {
+        PROCESS_HEAP_ENTRY entry{};
+        if (!HeapLock(heaps[i]))
+            throw std::runtime_error("cannot lock a heap");
+        while (HeapWalk(heaps[i], &entry))
+            if (entry.wFlags & PROCESS_HEAP_ENTRY_BUSY)
+                total += entry.cbData;
+        const auto error = GetLastError();
+        HeapUnlock(heaps[i]);
+        if (error != ERROR_NO_MORE_ITEMS)
+            throw std::runtime_error("cannot walk a heap");
+    }
+    return total;
+}
 Usage usage() {
     Usage result{};
-    PROCESS_MEMORY_COUNTERS_EX memory{};
-    if (!GetProcessHandleCount(GetCurrentProcess(), &result.handles) ||
-        !GetProcessMemoryInfo(GetCurrentProcess(),
-                              reinterpret_cast<PROCESS_MEMORY_COUNTERS *>(&memory), sizeof(memory)))
-        throw std::runtime_error("cannot read process usage");
-    result.bytes = memory.PrivateUsage;
-    if (!result.handles || !result.bytes) // Wine reports zero and would always pass.
-        throw std::runtime_error("this system does not report process usage");
+    if (!GetProcessHandleCount(GetCurrentProcess(), &result.handles) || !result.handles)
+        throw std::runtime_error("this system does not report process handles"); // As on Wine.
+    result.bytes = live_heap_bytes();
     return result;
 }
-// Heaps keep growing while caches and fragmentation settle, so one interval
-// proves little: a heap can stay flat and then add one segment of several MB. A
-// leak grows in every round, so most rounds after the first must be quiet.
+// A leak adds live allocations in every round. Libraries and the C runtime also
+// keep a few late buffers, but those stop. Private bytes would not tell these
+// apart: they rise and fall by whole heap segments of several MB.
 template <class Cycle> void stable(const char *name, unsigned cycles, Cycle cycle) {
-    unsigned quiet = 0;
-    auto before = usage();
-    DWORD warm_handles = 0;
-    for (unsigned round = 0; round < 6; ++round) {
+    constexpr unsigned rounds = 6;
+    constexpr std::size_t kept_limit = 1024 * 1024;
+    Usage warm{}, previous{};
+    unsigned grew = 0;
+    for (unsigned round = 0; round < rounds; ++round) {
         for (unsigned i = 0; i < cycles; ++i)
             cycle();
-        const auto after = usage();
-        const auto growth = after.bytes > before.bytes ? after.bytes - before.bytes : 0;
-        std::cout << name << " round " << round << ": handles " << before.handles << " -> "
-                  << after.handles << ", private bytes " << after.bytes << ", growth " << growth
-                  << '\n';
+        const auto now = usage();
+        std::cout << name << " round " << round << ": handles " << now.handles
+                  << ", live heap bytes " << now.bytes << '\n';
         if (!round)
-            warm_handles = after.handles;
-        else if (growth <= 64 * 1024)
-            ++quiet;
-        before = after;
+            warm = now;
+        else if (now.handles > warm.handles)
+            throw std::runtime_error(std::string(name) + " left handles open");
+        else
+            grew += now.bytes > previous.bytes;
+        previous = now;
     }
-    if (before.handles > warm_handles)
-        throw std::runtime_error(std::string(name) + " left handles open");
-    if (quiet < 3)
-        throw std::runtime_error(std::string(name) + " memory kept growing");
+    if (grew == rounds - 1 || previous.bytes > warm.bytes + kept_limit)
+        throw std::runtime_error(std::string(name) + " left memory allocated");
+}
+// Proves that the check notices 48 bytes per cycle, the size of a small leak.
+void detects_leaks() {
+    std::vector<void *> lost;
+    lost.reserve(1200);
+    bool detected = false;
+    try {
+        stable("deliberate leak", 200, [&] { lost.push_back(std::malloc(48)); });
+    } catch (const std::runtime_error &) {
+        detected = true;
+    }
+    for (auto *block : lost)
+        std::free(block);
+    if (!detected)
+        throw std::runtime_error("a deliberate leak went unnoticed");
 }
 } // namespace
 int main(int argc, char **argv) {
@@ -59,6 +88,7 @@ int main(int argc, char **argv) {
     try {
         if (argc != 2)
             throw std::runtime_error("usage: windows-resources-test DIRECTORY");
+        detects_leaks();
         stable("sockets", 4000, [] {
             const UdpSocket socket(Endpoint::parse("127.0.0.1", 0));
             const UdpSocket peer(Endpoint::parse("127.0.0.1", 0));

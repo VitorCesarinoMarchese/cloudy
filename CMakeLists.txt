@@ -251,7 +251,7 @@ if(Python3_FOUND)
 endif()
 if(WIN32)
   add_executable(windows-resources-test tests/windows_resources_test.cpp)
-  target_link_libraries(windows-resources-test PRIVATE cloudy-codec cloudy-platform psapi)
+  target_link_libraries(windows-resources-test PRIVATE cloudy-codec cloudy-platform)
   if(NOT CLOUDY_SANITIZE) # ASan's quarantine grows memory by design.
     add_test(NAME windows-resources COMMAND windows-resources-test ${CMAKE_CURRENT_BINARY_DIR})
     set_tests_properties(windows-resources PROPERTIES TIMEOUT 120)
