@@ -89,7 +89,7 @@ Loss excludes wholly unseen frames, loss before the first observed frame, and lo
 | SECONDS | 1 through 86400 |
 | FRAME_TIMEOUT_MS | Optional, 1 through 1000; default 100 |
 
-Both commands accept IPv4 literals only and return a nonzero exit status on argument or socket errors. The host exits on send failure, including socket pressure or an MTU error. There is no send retry queue.
+Both commands accept IPv4 literals only and return a nonzero exit status on argument or socket errors. When the kernel's send buffer is full, the host waits up to one second for space. It exits on any other send failure, such as an MTU error. There is no send retry queue.
 
 ## Authenticated session envelope
 

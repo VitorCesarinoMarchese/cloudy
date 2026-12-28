@@ -47,10 +47,8 @@ int h264_synthetic_main(int argc, char **argv, const larp::NetworkOptions &netwo
             ++keys;
         }
         bytes += size;
-        packets +=
-            send_frame(socket, destination, std::span(encoded).first(size), id, timestamp,
-                       options.bitrate || inter ? feedback.pacing(size, period, deadline, started)
-                                                : std::chrono::nanoseconds{});
+        packets += send_frame(socket, destination, std::span(encoded).first(size), id, timestamp,
+                              feedback.pacing(size, period, deadline, started));
         deadline = std::max(deadline + period, Clock::now());
     }
     std::cout << "Encoded: " << frames << " Packets: " << packets << " Bytes: " << bytes

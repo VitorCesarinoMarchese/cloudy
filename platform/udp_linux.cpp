@@ -68,12 +68,23 @@ Endpoint UdpSocket::local_endpoint() const {
 void UdpSocket::send(const Endpoint &destination, std::span<const std::byte> data) const {
     auto address = native(destination);
     ssize_t sent;
-    do {
+    for (;;) {
         sent = sendto(fd_, data.data(), data.size(), 0,
                       reinterpret_cast<const sockaddr *>(&address), sizeof(address));
-    } while (sent < 0 && errno == EINTR);
-    if (sent < 0)
-        fail("sendto");
+        if (sent >= 0)
+            break;
+        if (errno == EINTR)
+            continue;
+        // A link slower than the sender fills the kernel's send buffer. Wait for it.
+        pollfd descriptor{fd_, POLLOUT, 0};
+        if (errno != EAGAIN && errno != EWOULDBLOCK)
+            fail("sendto");
+        const int ready = poll(&descriptor, 1, 1000);
+        if (!ready)
+            throw std::runtime_error("the network accepted no data for one second");
+        if (ready < 0 && errno != EINTR)
+            fail("poll");
+    }
     if (static_cast<std::size_t>(sent) != data.size())
         throw std::runtime_error("short UDP send");
 }

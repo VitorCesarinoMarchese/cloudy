@@ -44,9 +44,8 @@ int capture_main(int argc, char **argv, const larp::NetworkOptions &network) {
     auto frame_started = started;
     auto transmit = [&](std::span<const std::byte> data, std::uint64_t timestamp) {
         packets += send_frame(socket, destination, data, id, timestamp,
-                              options.bitrate || inter
-                                  ? feedback.pacing(data.size(), period, deadline, frame_started)
-                                  : std::chrono::nanoseconds{});
+                              h264 ? feedback.pacing(data.size(), period, deadline, frame_started)
+                                   : std::chrono::nanoseconds{});
         encoded_bytes += data.size();
         last_sent = Clock::now();
     };
@@ -75,8 +74,10 @@ int capture_main(int argc, char **argv, const larp::NetworkOptions &network) {
         frame_started = Clock::now();
         if (captured) {
             const auto &pixels = captured->pixels;
-            const auto fitted =
+            auto fitted =
                 fit_size({pixels.width, pixels.height}, h264 ? options.size : preview_limit);
+            if (h264) // The smallest size that H.264's halved color planes allow.
+                fitted = {std::max(2U, fitted.width), std::max(2U, fitted.height)};
             if (!frames)
                 std::cout << "Preview: " << fitted.width << 'x' << fitted.height << '\n'
                           << std::flush;

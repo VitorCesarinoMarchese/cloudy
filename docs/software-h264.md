@@ -64,7 +64,7 @@ The 1,200-byte UDP datagram limit and version-one transport header remain unchan
 
 Integers use big-endian byte order. CRC32 uses reflected polynomial `0xedb88320`, initial and final XOR `0xffffffff`. It covers the first 16 bytes followed by compressed data, excluding the checksum field. The receiver checks it before invoking FFmpeg. This detects accidental corruption and is not authentication.
 
-The media envelope and access unit together were limited to 256 KiB in milestone 4; the limit is now 2 MiB. The transport's existing 4 MiB reassembly allocation remains fixed. The decoder owns one padded 256 KiB compressed input allocation and the application owns one 172,800-byte decoded RGB buffer. FFmpeg's coded-pixel limit is 61,440, allowing a 320 by 180 picture padded to 192 coded rows. Output must still match the smaller envelope dimensions before conversion.
+The media envelope and access unit together were limited to 256 KiB in milestone 4; the limit is now 2 MiB. The transport's existing 4 MiB reassembly allocation remains fixed. The decoder owns one padded compressed input allocation of that size. FFmpeg's coded-pixel limit is 1920 by 1088, which is 1080 rows padded to whole macroblocks. Output must still match the smaller envelope dimensions before conversion.
 
 Codec contexts, frames, and conversion contexts persist across frames. A capture size change replaces the encoder. FFmpeg owns additional bounded codec buffers, so application buffer sizes are not a total RSS guarantee. RSS measurements and sanitizers cover these allocations as well. There are no application frame queues.
 
