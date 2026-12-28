@@ -106,7 +106,9 @@ int main(int argc, char **argv) {
     CHECK(rejected);
     {
         // Dependent frames: small, refused after a loss, recovered by a keyframe.
-        H264Encoder inter(1920, 1080, 60, encode_backend, 0, FrameCoding::inter);
+        // At fixed quality, Intel's low-power encoder keeps refining this smooth picture.
+        const std::uint32_t rate = encode_backend == CodecBackend::vaapi ? 8000000 : 0;
+        H264Encoder inter(1920, 1080, 60, encode_backend, rate, FrameCoding::inter);
         H264Decoder viewer(decode_backend);
         std::vector<std::byte> screen(1920 * 1080 * 4), picture(1920 * 1080 * 3);
         for (std::size_t i = 0; i < screen.size(); ++i)

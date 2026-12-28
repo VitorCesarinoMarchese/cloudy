@@ -32,7 +32,29 @@ reopens on every reduction, and on increases once they add up to 25%, each time
 with a keyframe. It uses variable bitrate, because constant bitrate pads a still
 picture up to the full rate.
 
+## Low-power encoding
+
+Intel GPUs have two H.264 encoders. The normal one also runs programs on the 3D
+engine, which the desktop and games need. The low-power one runs entirely on the
+video engines, so LARP now tries it first and uses the normal one if the GPU has no
+other. GPU time per 1920×1080 frame on an i5-1235U, scrolling text at 30 FPS:
+
+| Encoder | 3D engine | Video engine | Color conversion | PSNR at 8,000 kbps | PSNR at 2,000 kbps |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Normal | 1.6 ms | 2.2 ms | 1.0 ms | 38.6 dB | 12.4 dB |
+| Low power | 0 ms | 2.6 ms | 1.0 ms | 39.8 dB | 32.2 dB |
+
+The normal encoder also blurred the picture for good when the rate control had less
+than 133 ms of buffer, as it did above 30 FPS: 20 dB at 60 FPS. The buffer now never
+gets that short, and `vaapi-import` checks the sharpness at 60 FPS and at 2,000 kbps.
+
+At fixed quality the low-power encoder can spend more on a smooth, still picture:
+5.4 KB per repeat instead of 2.1 KB in one test. With `--adaptive` it sends 88 bytes.
+
 ## Measurements
+
+These predate low-power encoding.
+
 
 On an Intel i5-1235U laptop, a live 1920×1080 monitor at 30 FPS and 8,000 kbps for
 20 seconds used 3.7% of one core on the sender. All 590 captured frames were
