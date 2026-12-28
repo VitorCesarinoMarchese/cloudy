@@ -206,7 +206,18 @@ struct SessionSocket::State {
     std::unique_ptr<Connection> active;
     std::optional<Candidate> candidate;
     std::optional<Handshake> handshake;
-    std::optional<Pending> pending;
+    // Control messages decrypted while video was being sent, oldest first.
+    std::array<Pending, 4> pending{};
+    std::size_t held = 0;
+    void discard_oldest() {
+        std::copy(pending.begin() + 1, pending.end(), pending.begin());
+        --held;
+    }
+    void hold(const Pending &packet) {
+        if (held == pending.size())
+            discard_oldest();
+        pending[held++] = packet;
+    }
     std::optional<Nonce> ping;
     std::uint64_t ping_sent = 0, next_ping = 0, generation = 0, rejected = 0, unsent = 0;
     State(SessionRole r, const NetworkOptions &options) : role(r), allowed(options.peer) {
@@ -245,7 +256,7 @@ struct SessionSocket::State {
     void begin(Endpoint destination) {
         handshake = Handshake{destination, random_nonce(), {}, now_us(), 0};
         active.reset();
-        pending.reset();
+        held = 0;
         ping.reset();
     }
     void drive(UdpSocket &socket) {
@@ -440,7 +451,7 @@ void SessionSocket::service() {
             continue;
         }
         if (auto packet = state_->process(socket_, received, std::span(wire).first(received.size)))
-            state_->pending = *packet;
+            state_->hold(*packet);
     }
     state_->drive(socket_);
 }
@@ -473,9 +484,9 @@ ReceiveResult SessionSocket::receive(std::span<std::byte> buffer, int timeout_ms
         return ReceiveResult{packet.size > buffer.size() ? ReceiveStatus::truncated : ReceiveStatus::packet,
                              packet.size, packet.peer};
     };
-    if (state_->pending) {
-        const auto result = deliver(*state_->pending);
-        state_->pending.reset();
+    if (state_->held) {
+        const auto result = deliver(state_->pending[0]);
+        state_->discard_oldest();
         return result;
     }
     const auto deadline = Clock::now() + std::chrono::milliseconds(timeout_ms);

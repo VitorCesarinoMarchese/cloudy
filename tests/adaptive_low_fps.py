@@ -1,9 +1,10 @@
 """A low-FPS adaptive frame must not be paced beyond the receiver expiry time."""
 import pathlib
-import selectors
 import subprocess
 import sys
 import tempfile
+
+from support import read_line
 
 build = pathlib.Path(sys.argv[1]).resolve()
 with tempfile.TemporaryDirectory() as temporary:
@@ -12,10 +13,7 @@ with tempfile.TemporaryDirectory() as temporary:
          str(pathlib.Path(temporary) / 'frame.ppm')],
         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     try:
-        with selectors.DefaultSelector() as ready:
-            ready.register(client.stdout, selectors.EVENT_READ)
-            assert ready.select(timeout=3), 'receiver readiness timeout'
-        line = client.stdout.readline()
+        line = read_line(client.stdout, 3)
         assert line.startswith('Listening: '), line
         host = subprocess.run(
             [str(build / 'larp-host'), '--h264-synthetic', '127.0.0.1', line.split()[-1],

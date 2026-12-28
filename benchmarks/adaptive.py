@@ -8,11 +8,16 @@ import socket
 import struct
 import subprocess
 import tempfile
+import sys
 import time
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / 'tests'))
+from support import receive
 
 MEDIA = struct.Struct('!IHQIIQI')
 CONTROL = struct.Struct('!IHHQQQ')
 REPLY = struct.Struct('!IHHQQQQ7Q')
+KEY_REQUEST = struct.Struct('!IHHQ')
 
 
 def require(condition, message):
@@ -79,10 +84,17 @@ def run(build, desktop, bind='127.0.0.1', remote=None, remote_build=None):
                         _, _, data, destination = heapq.heappop(queue)
                         proxy.sendto(data, destination)
                     try:
-                        data, source = proxy.recvfrom(1201)
+                        data, source = receive(proxy, 1201)
                     except socket.timeout:
                         continue
                     if source == receiver:
+                        if len(data) == KEY_REQUEST.size:
+                            require(sender is not None and
+                                    KEY_REQUEST.unpack(data)[:3] == (0x4c414642, 1, 3),
+                                    'invalid keyframe request')
+                            if not outage_start < latest_frame <= outage_end:
+                                proxy.sendto(data, sender)
+                            continue
                         require(sender is not None and len(data) == REPLY.size, 'invalid feedback reply size')
                         values = REPLY.unpack(data)
                         require(values[:3] == (0x4c414642, 1, 2), 'invalid feedback header')

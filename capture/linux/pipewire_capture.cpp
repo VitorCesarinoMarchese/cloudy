@@ -9,6 +9,7 @@
 #include <spa/buffer/meta.h>
 #include <spa/param/video/format-utils.h>
 #include <stdexcept>
+#include <utility>
 namespace larp {
 namespace {
 struct PwRuntime {
@@ -52,8 +53,8 @@ class PipeWireCapture final : public ScreenCapture {
     Listener listener_;
     spa_video_info_raw format_{};
     std::array<char, 256> error_{};
-    std::span<std::byte> target_;
-    std::optional<CaptureInfo> ready_;
+    std::optional<CapturedFrame> ready_;
+    pw_buffer *loan_ = nullptr;
     CaptureStats stats_;
     unsigned buffers_ = 0;
     void fail(const char *message) noexcept {
@@ -72,8 +73,13 @@ class PipeWireCapture final : public ScreenCapture {
             buffer->buffer->datas[0].maxsize > 64U * 1024U * 1024U)
             self.fail("PipeWire exceeded the four-buffer or 64 MiB per-buffer limit");
     }
-    static void removed(void *data, pw_buffer *) {
-        --static_cast<PipeWireCapture *>(data)->buffers_;
+    static void removed(void *data, pw_buffer *buffer) {
+        auto &self = *static_cast<PipeWireCapture *>(data);
+        --self.buffers_;
+        if (self.loan_ == buffer) {
+            self.loan_ = nullptr;
+            self.ready_.reset();
+        }
     }
     static void parameter(void *data, std::uint32_t id, const spa_pod *param) {
         auto &self = *static_cast<PipeWireCapture *>(data);
@@ -96,7 +102,7 @@ class PipeWireCapture final : public ScreenCapture {
         const spa_pod *params[2];
         params[0] = static_cast<spa_pod *>(spa_pod_builder_add_object(
             &builder, SPA_TYPE_OBJECT_ParamBuffers, SPA_PARAM_Buffers, SPA_PARAM_BUFFERS_buffers,
-            SPA_POD_CHOICE_RANGE_Int(2, 2, 4), SPA_PARAM_BUFFERS_blocks, SPA_POD_Int(1),
+            SPA_POD_CHOICE_RANGE_Int(3, 2, 4), SPA_PARAM_BUFFERS_blocks, SPA_POD_Int(1),
             SPA_PARAM_BUFFERS_size, SPA_POD_Int(bytes), SPA_PARAM_BUFFERS_stride,
             SPA_POD_Int(stride), SPA_PARAM_BUFFERS_dataType,
             SPA_POD_CHOICE_FLAGS_Int((1 << SPA_DATA_MemPtr) | (1 << SPA_DATA_MemFd))));
@@ -122,14 +128,18 @@ class PipeWireCapture final : public ScreenCapture {
         }
         if (!latest)
             return;
+        if (self.loan_)
+            ++self.stats_.superseded;
+        self.release();
         struct ReturnBuffer {
             pw_stream *stream;
             pw_buffer *buffer;
             ~ReturnBuffer() {
-                pw_stream_queue_buffer(stream, buffer);
+                if (buffer)
+                    pw_stream_queue_buffer(stream, buffer);
             }
         } loan{self.stream_.get(), latest};
-        if (self.target_.empty() || self.error_[0])
+        if (self.error_[0])
             return;
         const auto *buffer = latest->buffer;
         if (buffer->n_datas != 1) {
@@ -172,21 +182,19 @@ class PipeWireCapture final : public ScreenCapture {
                                    self.format_.format == SPA_VIDEO_FORMAT_BGRA
                                ? PixelOrder::bgrx
                                : PixelOrder::rgbx;
-        const auto size = preview_size({width, height});
-        const auto timestamp = now_us();
-        if (!copy_rgb({bytes, width, height, static_cast<std::uint32_t>(d.chunk->stride), order},
-                      self.target_, size)) {
+        const PackedPixels pixels{bytes, width, height, static_cast<std::uint32_t>(d.chunk->stride),
+                                  order};
+        if (!valid_pixels(pixels)) {
             ++self.stats_.malformed;
             return;
         }
-        if (self.ready_)
-            ++self.stats_.superseded;
-        self.ready_ = CaptureInfo{size, timestamp};
+        self.ready_ = CapturedFrame{pixels, now_us()};
+        self.loan_ = std::exchange(loan.buffer, nullptr);
         ++self.stats_.received;
     }
 
   public:
-    PipeWireCapture() {
+    explicit PipeWireCapture(unsigned fps) {
         if (!loop_)
             throw std::runtime_error("cannot create PipeWire loop");
         context_ = open_capture_context(pw_main_loop_get_loop(loop_.get()));
@@ -220,7 +228,7 @@ class PipeWireCapture final : public ScreenCapture {
         std::array<std::byte, 1024> storage{};
         spa_pod_builder builder = SPA_POD_BUILDER_INIT(storage.data(), storage.size());
         const spa_rectangle preferred{1920, 1080}, minimum{1, 1}, maximum{4096, 2160};
-        const spa_fraction rate{30, 1}, slow{0, 1}, fast{144, 1};
+        const spa_fraction rate{fps, 1}, slow{0, 1}, fast{144, 1};
         const auto *param = static_cast<spa_pod *>(spa_pod_builder_add_object(
             &builder, SPA_TYPE_OBJECT_Format, SPA_PARAM_EnumFormat, SPA_FORMAT_mediaType,
             SPA_POD_Id(SPA_MEDIA_TYPE_video), SPA_FORMAT_mediaSubtype,
@@ -235,20 +243,15 @@ class PipeWireCapture final : public ScreenCapture {
                               serial.empty() ? portal_.node() : PW_ID_ANY, flags, &param, 1) < 0)
             throw std::runtime_error("cannot connect screen stream");
     }
-    std::optional<CaptureInfo> next(std::span<std::byte> rgb,
-                                    std::chrono::milliseconds timeout) override {
-        if (rgb.size() < preview_capacity || timeout.count() < 0 ||
-            timeout > std::chrono::seconds(5))
-            throw std::invalid_argument(
-                "capture requires a full preview buffer and a timeout of 0 through 5000 ms");
-        target_ = rgb;
-        struct ClearTarget {
-            std::span<std::byte> &value;
-            ~ClearTarget() {
-                value = {};
-            }
-        } clear_target{target_};
+    void release() override {
         ready_.reset();
+        if (loan_)
+            pw_stream_queue_buffer(stream_.get(), std::exchange(loan_, nullptr));
+    }
+    std::optional<CapturedFrame> next(std::chrono::milliseconds timeout) override {
+        if (timeout.count() < 0 || timeout > std::chrono::seconds(5))
+            throw std::invalid_argument("capture timeout must be 0 through 5000 ms");
+        release();
         const auto until = Clock::now() + timeout;
         do {
             if (portal_.closed())
@@ -274,7 +277,7 @@ class PipeWireCapture final : public ScreenCapture {
     }
 };
 } // namespace
-std::unique_ptr<ScreenCapture> open_screen_capture() {
-    return std::make_unique<PipeWireCapture>();
+std::unique_ptr<ScreenCapture> open_screen_capture(unsigned fps) {
+    return std::make_unique<PipeWireCapture>(fps);
 }
 } // namespace larp

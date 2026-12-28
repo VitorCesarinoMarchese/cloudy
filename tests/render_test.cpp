@@ -2,7 +2,9 @@
 #include <SDL3/SDL.h>
 #include <algorithm>
 #include <array>
+#include <cstdlib>
 #include <iostream>
+#include <memory>
 #include <stdexcept>
 #include <vector>
 
@@ -20,12 +22,25 @@ SDL_Window *window() {
     return result;
 }
 void pixel(SDL_Window *window, int x, int y, std::array<Uint8, 3> expected) {
-    auto *surface = SDL_GetWindowSurface(window);
-    require(surface != nullptr, "window has no surface");
+    // The software renderer keeps its output readable after presenting.
+    const std::unique_ptr<SDL_Surface, decltype(&SDL_DestroySurface)> surface(
+        SDL_RenderReadPixels(SDL_GetRenderer(window), nullptr), SDL_DestroySurface);
+    require(surface != nullptr, "cannot read rendered output");
     Uint8 red = 0, green = 0, blue = 0, alpha = 0;
-    require(SDL_ReadSurfacePixel(surface, x, y, &red, &green, &blue, &alpha),
+    require(SDL_ReadSurfacePixel(surface.get(), x, y, &red, &green, &blue, &alpha),
             "cannot read rendered pixel");
     require(std::array{red, green, blue} == expected, "rendered pixel differs");
+}
+void near_pixel(SDL_Window *window, int x, int y, std::array<Uint8, 3> expected) {
+    const std::unique_ptr<SDL_Surface, decltype(&SDL_DestroySurface)> surface(
+        SDL_RenderReadPixels(SDL_GetRenderer(window), nullptr), SDL_DestroySurface);
+    std::array<Uint8, 3> color{};
+    Uint8 alpha = 0;
+    require(surface &&
+                SDL_ReadSurfacePixel(surface.get(), x, y, &color[0], &color[1], &color[2], &alpha),
+            "cannot read video pixel");
+    for (std::size_t i = 0; i < 3; ++i)
+        require(std::abs(int(color[i]) - int(expected[i])) <= 4, "video pixel differs");
 }
 void event(SDL_Window *window, Uint32 type) {
     SDL_Event event{};
@@ -60,9 +75,9 @@ int main() {
             pixel(native, 6, 11, {0, 0, 0});
 
             std::fill(pixels.begin(), pixels.end(), std::byte{0});
-            auto *surface = SDL_GetWindowSurface(native);
-            require(SDL_FillSurfaceRect(surface, nullptr, SDL_MapSurfaceRGB(surface, 17, 18, 19)),
-                    "cannot erase displayed surface");
+            auto *renderer = SDL_GetRenderer(native);
+            require(SDL_SetRenderDrawColor(renderer, 17, 18, 19, 255) && SDL_RenderClear(renderer),
+                    "cannot erase displayed output");
             event(native, SDL_EVENT_WINDOW_EXPOSED);
             require(preview.poll(), "expose closed window");
             pixel(native, 2, 3, {255, 0, 0});
@@ -94,6 +109,24 @@ int main() {
                 require(rejected, "invalid RGB frame accepted");
             }
             pixel(native, 10, 5, {20, 80, 190});
+            // Limited-range BT.601 red, in both decoder layouts and with padded rows.
+            const std::vector<std::uint8_t> luma(6 * 4, 82), blue(4 * 2, 90), red(4 * 2, 240);
+            const std::vector<std::uint8_t> chroma{90, 240, 90, 240, 90, 240,
+                                                   90, 240, 90, 240, 90, 240};
+            for (const auto &video : {larp::VideoFrame{4,
+                                                       4,
+                                                       larp::PlaneLayout::i420,
+                                                       {luma.data(), blue.data(), red.data()},
+                                                       {6, 4, 4}},
+                                      larp::VideoFrame{4,
+                                                       4,
+                                                       larp::PlaneLayout::nv12,
+                                                       {luma.data(), chroma.data(), nullptr},
+                                                       {6, 6, 0}}}) {
+                preview.present(video);
+                near_pixel(native, 10, 5, {255, 0, 0});
+                pixel(native, 1, 5, {0, 0, 0});
+            }
             event(native, SDL_EVENT_WINDOW_CLOSE_REQUESTED);
             require(!preview.poll() && !preview.poll(), "close must stay closed");
         }

@@ -104,6 +104,38 @@ int main(int argc, char **argv) {
         rejected = true;
     }
     CHECK(rejected);
+    {
+        // Dependent frames: small, refused after a loss, recovered by a keyframe.
+        H264Encoder inter(1920, 1080, 60, encode_backend, 0, FrameCoding::inter);
+        H264Decoder viewer(decode_backend);
+        std::vector<std::byte> screen(1920 * 1080 * 4), picture(1920 * 1080 * 3);
+        for (std::size_t i = 0; i < screen.size(); ++i)
+            screen[i] = std::byte((i / 4 % 1920 / 40 * 9 + i / 7680 / 40 * 23) & 255);
+        const PackedPixels pixels{screen, 1920, 1080, 7680, PixelOrder::bgrx};
+        const auto key_size = inter.encode(pixels, encoded);
+        CHECK(!is_dependent_frame(std::span(encoded).first(key_size)) && viewer.needs_key());
+        CHECK(viewer.decode(std::span(encoded).first(key_size), picture) && !viewer.needs_key());
+        const auto same_size = inter.repeat(encoded);
+        CHECK(is_dependent_frame(std::span(encoded).first(same_size)));
+        CHECK(same_size * 10 < key_size);
+        const auto view = viewer.decode(std::span(encoded).first(same_size));
+        CHECK(view && view->width == 1920 && view->height == 1080);
+        viewer.lose_reference();
+        const auto lost_size = inter.encode(pixels, encoded);
+        CHECK(!viewer.decode(std::span(encoded).first(lost_size)) && viewer.needs_key());
+        const auto again = inter.repeat(encoded, true);
+        CHECK(!is_dependent_frame(std::span(encoded).first(again)));
+        CHECK(viewer.decode(std::span(encoded).first(again), picture));
+        std::uint64_t error = 0;
+        for (std::size_t i = 0; i < picture.size(); ++i)
+            error += static_cast<std::uint64_t>(
+                std::abs(int(std::to_integer<unsigned>(picture[i])) -
+                         int(std::to_integer<unsigned>(screen[i / 3 * 4]))));
+        CHECK(error < picture.size() * 4); // Mean error below 4 of 255.
+        // Other source sizes scale to the same picture.
+        CHECK(inter.encode(PackedPixels{screen, 960, 540, 7680, PixelOrder::rgbx}, encoded));
+        CHECK(!H264Decoder(decode_backend).decode(std::span(encoded).first(same_size)));
+    }
     H264Encoder odd(319, 179, 5, encode_backend);
     size = odd.encode(std::span(rgb).first(319 * 179 * 3), encoded);
     auto decoded = decoder.decode(std::span(encoded).first(size), output);

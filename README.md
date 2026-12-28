@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/VitorCesarinoMarchese/larp/actions/workflows/ci.yml/badge.svg)](https://github.com/VitorCesarinoMarchese/larp/actions/workflows/ci.yml)
 
-Low-latency Adaptive Remote Protocol. Transports synthetic frames and PipeWire screen previews over UDP on Linux, encodes and decodes H.264 in software, presents live video, and adapts bitrate using receiver feedback.
+Low-latency Adaptive Remote Protocol. Shares a Linux screen over UDP as H.264 video at up to 1080p, presents it live, adapts its bitrate using receiver feedback, and asks for a new keyframe when packets are lost.
 
 ## Milestone status
 
@@ -52,7 +52,7 @@ protocol, recovery, and acceptance evidence in reading order.
 Use a C++23 compiler and CMake 3.25 or newer. Python 3 enables the subprocess integration tests and RSS benchmarks. All builds require libsodium 1.0.18 or newer and the FFmpeg `libavcodec`, `libavutil`, and `libswscale` development libraries. Software encoding requires FFmpeg with `libx264`. Capture-enabled builds also require the PipeWire and GIO Unix development libraries. Use `-DLARP_CAPTURE=OFF` to build the transport, software codec, and receiver without desktop capture.
 
 Live preview builds require SDL3 3.2 or newer. Use `-DLARP_RENDER=OFF` to omit
-SDL3 and the window. Live windows use X11 or Xwayland; snapshot modes remain
+SDL3 and the window. Live windows use Wayland or X11; snapshot modes remain
 usable without a display.
 
 ```sh
@@ -130,9 +130,9 @@ Observed packet loss excludes entirely unseen frames because their packet counts
 
 The milestone-three capture and raw-preview commands are described in [the capture guide](docs/capture.md). Use `-DLARP_CAPTURE=OFF` to omit desktop capture. Live capture and Tailscale preview delivery are verified; the guide records the tests, the leak fix, and memory measurements.
 
-## Software H.264 preview
+## H.264 streaming
 
-The `--h264` host and client modes encode and decode screen previews with FFmpeg. The client saves a decoded snapshot and reports processing times. See [the software H.264 guide](docs/software-h264.md) for commands, memory limits, recovery behavior, and verified Tailscale results.
+The `--h264` host mode captures the screen and streams it at up to 1920×1080 and 60 FPS. The client shows it with `--view-h264` or saves a snapshot with `--h264`. See [full-resolution streaming](docs/streaming.md) for the options, loss recovery, and measured cost, and [the software H.264 guide](docs/software-h264.md) for the codec format and the original Tailscale results.
 
 ## Adaptive software streaming
 

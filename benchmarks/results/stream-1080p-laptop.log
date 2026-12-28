@@ -1,0 +1,15 @@
+1920x1080 at 30 FPS, 240 frames, host options: --adaptive 8000
+Bitrate: 7.45 Mbps  Encode mean: 8573 us  Decode mean: 1491 us
+Decoded: 240/240  Corrupt: 0  Keyframes: 1
+Sender: 72.0% CPU, 59 MiB peak  Receiver: 5.8% CPU, 43 MiB peak
+
+1920x1080 at 30 FPS, 240 frames, host options: none
+Bitrate: 161.86 Mbps  Encode mean: 18506 us  Decode mean: 15706 us
+Decoded: 240/240  Corrupt: 0  Keyframes: 1
+Sender: 106.5% CPU, 60 MiB peak  Receiver: 49.7% CPU, 45 MiB peak
+
+1920x1080 at 30 FPS, 240 frames, host options: --intra
+Bitrate: 254.75 Mbps  Encode mean: 21196 us  Decode mean: 24014 us
+Decoded: 239/240  Corrupt: 0  Keyframes: 240
+Sender: 120.4% CPU, 56 MiB peak  Receiver: 76.3% CPU, 41 MiB peak
+

@@ -58,7 +58,7 @@ int main() {
     CHECK(control.rtt_us == 10000);
     for (unsigned i = 0; i < 4; ++i)
         reply(false);
-    CHECK(control.bitrate() == 1564000);
+    CHECK(control.bitrate() == 1593750);
     auto request = control.probe(clock + 250000);
     CHECK(request);
     report.probe = *request;
@@ -77,9 +77,9 @@ int main() {
     report.probe = *request;
     CHECK(!control.accept(report, clock + 1500001));
     control.tick(clock + 1100000);
-    CHECK(control.bitrate() == 1173000);
+    CHECK(control.bitrate() == 1195312);
     control.tick(clock + 1100001);
-    CHECK(control.bitrate() == 1173000);
+    CHECK(control.bitrate() == 1195312);
     for (unsigned i = 2; i < 30; ++i)
         control.tick(clock + i * 1000000ULL);
     CHECK(control.bitrate() == min_bitrate);

@@ -15,82 +15,113 @@
 int capture_main(int argc, char **argv, const larp::NetworkOptions &network) {
     using namespace larp;
     const bool h264 = argc > 1 && std::string_view(argv[1]) == "--h264";
-    const auto options = h264 ? encoder_options(argc, argv) : EncoderOptions{};
+    const auto options = h264 ? encoder_options(argc, argv, video_limit) : EncoderOptions{};
+    const bool inter = h264 && options.coding == FrameCoding::inter;
     if (argc < 6 || (!h264 && argc != 6)) {
-        std::cerr << "Usage: larp-host --capture|--h264 IPv4 PORT SECONDS FPS [--codec "
-                     "software|nvidia] [--adaptive KBPS] [--key-file PATH] [--bind IPv4]\n";
+        std::cerr << "Usage: larp-host --capture|--h264 IPv4 PORT SECONDS FPS "
+                     "[--size WxH] [--intra] [--codec software|nvidia] [--adaptive KBPS] "
+                     "[--key-file PATH] [--bind IPv4]\n";
         return 1;
     }
     const auto destination =
         Endpoint::parse(argv[2], static_cast<std::uint16_t>(number(argv[3], 1, 65535)));
-    const auto seconds = number(argv[4], 1, 3600), fps = number(argv[5], 1, 30);
+    const auto seconds = number(argv[4], 1, 3600), fps = number(argv[5], 1, h264 ? 60 : 30);
     SessionSocket socket(network.bind, SessionRole::sender, network);
     socket.connect(destination);
-    std::vector<std::byte> frame(raw_header_size + preview_capacity);
+    std::vector<std::byte> frame(h264 ? 0 : raw_header_size + preview_capacity);
     std::vector<std::byte> compressed(h264 ? h264_capacity : 0);
     std::unique_ptr<H264Encoder> encoder;
     Dimensions encoder_size{};
     std::uint64_t encode_us = 0, encoded_bytes = 0;
     std::cout << "Select a screen in the desktop portal.\n" << std::flush;
-    auto capture = open_screen_capture();
-    AdaptiveSender feedback(socket, destination, options.bitrate);
+    auto capture = open_screen_capture(fps);
+    AdaptiveSender feedback(socket, destination, options.bitrate, inter);
     const auto started = Clock::now(), until = started + std::chrono::seconds(seconds);
     auto deadline = started;
     const auto period = std::chrono::nanoseconds(1000000000 / fps);
-    std::uint64_t frames = 0, packets = 0, timeouts = 0;
+    std::uint64_t frames = 0, packets = 0, timeouts = 0, repeats = 0, keys = 0, id = 0;
+    auto last_sent = started;
+    auto frame_started = started;
+    auto transmit = [&](std::span<const std::byte> data, std::uint64_t timestamp) {
+        packets += send_frame(socket, destination, data, id, timestamp,
+                              h264 ? feedback.pacing(data.size(), period, deadline, frame_started)
+                                   : std::chrono::nanoseconds{});
+        encoded_bytes += data.size();
+        last_sent = Clock::now();
+    };
+    // Encodes with a keyframe when one is due. repeat resends the last picture.
+    auto compress = [&](const PackedPixels *pixels) {
+        if (options.bitrate)
+            encoder->set_bitrate(feedback.bitrate());
+        const bool key = !inter || feedback.key_wanted();
+        const auto before = now_us();
+        const auto size =
+            pixels ? encoder->encode(*pixels, compressed, key) : encoder->repeat(compressed, key);
+        encode_us += now_us() - before;
+        ++id;
+        if (key || !is_dependent_frame(std::span(compressed).first(size))) {
+            feedback.key_sent(id);
+            ++keys;
+        }
+        return std::span<const std::byte>(compressed).first(size);
+    };
     while (Clock::now() < until) {
         feedback.wait_until(std::min(deadline, until));
         if (Clock::now() >= until)
             break;
-        auto captured = capture->next(std::span(frame).subspan(raw_header_size),
-                                      std::chrono::milliseconds(100));
+        // A still screen produces no frames. Wake often enough to answer keyframe requests.
+        const auto captured = capture->next(std::chrono::milliseconds(frames ? 20 : 100));
+        frame_started = Clock::now();
         if (captured) {
-            const auto bytes =
-                raw_header_size + std::size_t(captured->size.width) * captured->size.height * 3;
-            std::span<const std::byte> encoded;
+            const auto &pixels = captured->pixels;
+            auto fitted =
+                fit_size({pixels.width, pixels.height}, h264 ? options.size : preview_limit);
+            if (h264) // The smallest size that H.264's halved color planes allow.
+                fitted = {std::max(2U, fitted.width), std::max(2U, fitted.height)};
+            if (!frames)
+                std::cout << "Preview: " << fitted.width << 'x' << fitted.height << '\n'
+                          << std::flush;
             if (h264) {
-                if (!encoder || encoder_size != captured->size) {
-                    encoder =
-                        std::make_unique<H264Encoder>(captured->size.width, captured->size.height,
-                                                      fps, options.backend, feedback.bitrate());
-                    encoder_size = captured->size;
+                if (!encoder || encoder_size != fitted) {
+                    encoder = std::make_unique<H264Encoder>(fitted.width, fitted.height, fps,
+                                                            options.backend, feedback.bitrate(),
+                                                            options.coding);
+                    encoder_size = fitted;
                     std::cout << "Encoder: " << encoder->name() << '\n' << std::flush;
                 }
-                if (options.bitrate)
-                    encoder->set_bitrate(feedback.bitrate());
-                const auto before = now_us();
-                const auto size = encoder->encode(
-                    std::span(frame).subspan(raw_header_size, bytes - raw_header_size), compressed);
-                encode_us += now_us() - before;
-                encoded = std::span(compressed).first(size);
+                const auto data = compress(&pixels);
+                capture->release(); // Sending can take most of a frame period.
+                transmit(data, captured->received_at_us);
             } else {
-                if (!write_raw_header(std::span(frame).first(bytes), captured->size.width,
-                                      captured->size.height))
+                const auto bytes = raw_header_size + std::size_t(fitted.width) * fitted.height * 3;
+                if (!copy_rgb(pixels, std::span(frame).subspan(raw_header_size), fitted) ||
+                    !write_raw_header(std::span(frame).first(bytes), fitted.width, fitted.height))
                     throw std::runtime_error("capture produced an invalid preview layout");
-                encoded = std::span(frame).first(bytes);
+                ++id;
+                transmit(std::span(frame).first(bytes), captured->received_at_us);
             }
-            if (!frames)
-                std::cout << "Preview: " << captured->size.width << 'x' << captured->size.height
-                          << '\n'
-                          << std::flush;
             ++frames;
-            packets += send_frame(
-                socket, destination, encoded, frames, captured->received_at_us,
-                options.bitrate ? std::min(period * 3 / 4,
-                                           std::chrono::nanoseconds(std::chrono::milliseconds(25)))
-                                : std::chrono::nanoseconds{});
-            encoded_bytes += encoded.size();
-        } else
+            deadline = std::max(deadline + period, Clock::now());
+        } else {
             ++timeouts;
-        deadline = std::max(deadline + period, Clock::now());
+            // Reveals a lost last frame and lets a still picture sharpen.
+            if (inter && encoder &&
+                (feedback.key_wanted() ||
+                 Clock::now() - last_sent >= std::chrono::milliseconds(500))) {
+                transmit(compress(nullptr), now_us());
+                ++repeats;
+            }
+        }
     }
     const auto stats = capture->statistics();
     std::cout << "Captured: " << frames << " Packets: " << packets
               << " Superseded: " << stats.superseded << " Malformed: " << stats.malformed
               << " Timeouts: " << timeouts << " Bytes: " << encoded_bytes
-              << " Encode mean us: " << (frames ? encode_us / frames : 0) << '\n';
+              << " Encode mean us: " << (frames ? encode_us / (frames + repeats) : 0)
+              << " Repeated: " << repeats << " Keyframes: " << keys << '\n';
     if (socket.secured())
-        std::cout << "Sessions: " << socket.generation() << " Security rejected: " << socket.rejected()
-                  << " Unsent: " << socket.unsent() << '\n';
+        std::cout << "Sessions: " << socket.generation()
+                  << " Security rejected: " << socket.rejected() << " Unsent: " << socket.unsent()
+                  << '\n';
     return frames ? 0 : 1;
 }

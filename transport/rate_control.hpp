@@ -90,7 +90,7 @@ class RateControl {
                 if (now - last_change_ >= 500000)
                     decrease(now);
             } else if (completed && ++clean_ >= 4 && now - last_change_ >= 1000000) {
-                bitrate_ = std::min(max_bitrate, bitrate_ + 64000);
+                bitrate_ = std::min(max_bitrate, bitrate_ + std::max(64000U, bitrate_ / 16));
                 last_change_ = now;
                 clean_ = 0;
             } else if (!completed)

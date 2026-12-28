@@ -23,6 +23,9 @@ for options in [
     ['--adaptive', '1000', '--adaptive', '2000'],
     ['--adaptive', '1000', '--codec', 'nvidia'],
     ['--codec', 'nvidia', '--adaptive', '1000'],
+    ['--intra', '--intra'], ['--size'], ['--size', '640'], ['--size', '640x'],
+    ['--size', '0x360'], ['--size', '1922x1080'],
+    ['--size', '640x360x2'], ['--size', '640x360', '--size', '640x360'],
 ]:
     result = subprocess.run(
         [str(build / 'larp-host'), '--h264-synthetic', '127.0.0.1', '5000', '1', '10', *options],

@@ -40,7 +40,7 @@ Why both flushing and checking headers? Flushing alone did not prove independenc
 
 ## Memory limits and recovery
 
-The encoded envelope plus access unit is limited to 256 KiB. The client owns a reusable 172,800-byte RGB output buffer. The decoder owns padded compressed input storage, while transport retains its separate 4 MiB allocation.
+The encoded envelope plus access unit is limited to 2 MiB. The decoder owns padded compressed input storage, while transport retains its separate 4 MiB allocation.
 
 FFmpeg owns additional allocations. Application buffer sizes therefore do not specify total process RSS. Encoded packet storage can be allocated and freed per frame even though application buffers are reusable.
 

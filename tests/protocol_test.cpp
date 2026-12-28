@@ -1,3 +1,4 @@
+#include "protocol/feedback.hpp"
 #include "protocol/packet.hpp"
 #include <array>
 #include <iostream>
@@ -49,6 +50,16 @@ int main() {
     ++h.payload_size;
     encode(h, wire);
     CHECK(!decode(std::span(wire).first(header_size + h.payload_size)));
+    auto request = encode_keyframe_request(0x0102030405060708ULL);
+    CHECK(is_feedback(request) && !decode(request));
+    CHECK(decode_keyframe_request(request) == 0x0102030405060708ULL);
+    CHECK(!decode_keyframe_request(std::span(request).first(15)));
+    CHECK(!decode_probe(request) && !decode_feedback(request));
+    for (const std::size_t changed : {0U, 5U, 7U}) { // Magic, version, kind.
+        auto invalid = request;
+        invalid[changed] ^= std::byte{4};
+        CHECK(!decode_keyframe_request(invalid));
+    }
     std::uint32_t random = 17;
     for (int iteration = 0; iteration < 10000; ++iteration) {
         for (auto &byte : wire) {
@@ -56,6 +67,7 @@ int main() {
             byte = std::byte(random >> 24);
         }
         (void)decode(std::span(wire).first(random % (datagram_size + 1)));
+        (void)decode_keyframe_request(std::span(wire).first(random % 33));
     }
     std::cout << "protocol checks passed\n";
 }

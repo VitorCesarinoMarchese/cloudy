@@ -11,7 +11,7 @@ import sys
 import tempfile
 import time
 
-from adaptive import require, stop, REPLY
+from adaptive import receive, require, stop, KEY_REQUEST, REPLY
 
 
 class BandwidthLink:
@@ -65,12 +65,40 @@ class BandwidthLink:
 
 
 def rss(pid):
+    if os.name == 'nt':
+        return windows_rss(pid)
     try:
         status = pathlib.Path(f'/proc/{pid}/status').read_text()
     except (FileNotFoundError, ProcessLookupError):
         return None
     value = re.search(r'^VmRSS:\s+(\d+)', status, re.MULTILINE)
     return int(value[1]) if value else None
+
+
+def windows_rss(pid):
+    import ctypes
+    from ctypes import wintypes
+
+    class Counters(ctypes.Structure):
+        _fields_ = [('size', wintypes.DWORD), ('faults', wintypes.DWORD),
+                    *[(name, ctypes.c_size_t) for name in
+                      ('peak_working_set', 'working_set', 'peak_paged', 'paged',
+                       'peak_nonpaged', 'nonpaged', 'pagefile', 'peak_pagefile')]]
+
+    kernel = ctypes.WinDLL('kernel32')
+    kernel.OpenProcess.restype = wintypes.HANDLE
+    kernel.K32GetProcessMemoryInfo.argtypes = [wintypes.HANDLE, ctypes.c_void_p, wintypes.DWORD]
+    kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+    process = kernel.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+    if not process:
+        return None
+    try:
+        counters = Counters(size=ctypes.sizeof(Counters))
+        if not kernel.K32GetProcessMemoryInfo(process, ctypes.byref(counters), counters.size):
+            return None
+        return counters.working_set // 1024 or None
+    finally:
+        kernel.CloseHandle(process)
 
 
 def cpu_seconds(pid):
@@ -106,10 +134,14 @@ def verify_cycles(samples, cycles):
                 f'cycle {cycle + 1}: target did not settle near low capacity')
         require(max(s['delivered_kbps'] for s in low) <= 820,
                 f'cycle {cycle + 1}: proxy exceeded its capacity budget')
-        require(sum(s['drops'] for s in low) <= 3,
+        # The controller probes upward until the queue overflows, then cuts once. One such
+        # probe loses a few packets within two samples; an unsettled target loses far more.
+        require(sum(s['drops'] for s in low) <= 12 and any(not s['drops'] for s in low),
                 f'cycle {cycle + 1}: continued drops after low-capacity settling')
-        recovery_start = next(s for s in samples if s['seconds'] >= base + 10)
-        require(recovered[-1]['target_kbps'] >= recovery_start['target_kbps'] + 128,
+        # The last overshoot at low capacity may still lower the target just after the change.
+        turning_point = min(s['target_kbps'] for s in samples
+                            if base + 10 <= s['seconds'] < base + 13)
+        require(recovered[-1]['target_kbps'] >= turning_point + 128,
                 f'cycle {cycle + 1}: target did not recover after capacity returned')
         require(recovered[-1]['decoded'] - recovered[0]['decoded'] >= 50,
                 f'cycle {cycle + 1}: decoding did not recover with capacity')
@@ -179,10 +211,13 @@ def run(build, queue_bytes, output, cycles=1, cpu_load=False, max_rss_growth=Non
                         sample_time = elapsed
                         next_sample += 1
                     try:
-                        data, source = proxy.recvfrom(1201)
+                        data, source = receive(proxy, 1201)
                     except socket.timeout:
                         continue
                     if source == receiver:
+                        if len(data) == KEY_REQUEST.size and sender is not None:
+                            proxy.sendto(data, sender)
+                            continue
                         require(sender is not None and len(data) == REPLY.size, 'invalid feedback')
                         fields = REPLY.unpack(data)
                         received_frames, corrupt = fields[9] - fields[12], fields[12]

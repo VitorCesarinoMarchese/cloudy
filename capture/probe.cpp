@@ -11,17 +11,20 @@ int main(int argc, char **argv) {
         }
         const auto seconds = larp::number(argv[1], 1, 3600);
         std::cout << "Select a screen in the desktop portal.\n" << std::flush;
-        auto capture = larp::open_screen_capture();
+        auto capture = larp::open_screen_capture(30);
         std::vector<std::byte> pixels(larp::preview_capacity);
         const auto start = larp::now_us();
         std::uint64_t frames = 0, changes = 0, previous = 0;
         while (larp::now_us() - start < std::uint64_t(seconds) * 1000000) {
-            if (auto frame = capture->next(pixels, std::chrono::milliseconds(100))) {
+            if (auto frame = capture->next(std::chrono::milliseconds(100))) {
+                const auto preview =
+                    larp::preview_size({frame->pixels.width, frame->pixels.height});
+                if (!larp::copy_rgb(frame->pixels, pixels, preview))
+                    throw std::runtime_error("cannot convert captured pixels");
                 if (!frames)
-                    std::cout << "Preview: " << frame->size.width << 'x' << frame->size.height
-                              << '\n'
+                    std::cout << "Preview: " << preview.width << 'x' << preview.height << '\n'
                               << std::flush;
-                const auto size = std::size_t(frame->size.width) * frame->size.height * 3;
+                const auto size = std::size_t(preview.width) * preview.height * 3;
                 std::uint64_t fingerprint = 14695981039346656037ULL;
                 for (const auto byte : std::span(pixels).first(size))
                     fingerprint =
@@ -31,7 +34,7 @@ int main(int argc, char **argv) {
                 previous = fingerprint;
                 if (!frames && argc == 3) {
                     std::ofstream image(argv[2], std::ios::binary | std::ios::trunc);
-                    image << "P6\n" << frame->size.width << ' ' << frame->size.height << "\n255\n";
+                    image << "P6\n" << preview.width << ' ' << preview.height << "\n255\n";
                     image.write(reinterpret_cast<const char *>(pixels.data()),
                                 static_cast<std::streamsize>(size));
                     image.close();

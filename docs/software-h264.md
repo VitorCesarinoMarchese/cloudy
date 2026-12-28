@@ -2,6 +2,10 @@
 
 Milestone 4 adds FFmpeg software encoding and decoding to the existing preview transport. Live screen capture, Tailscale transfer to `receiver-host`, and decoded snapshot output are verified.
 
+This page records milestone 4, when every frame was an independent 320×180
+picture. [Full-resolution streaming](streaming.md) describes the current sizes,
+dependent frames, and limits. The envelope below is still in use.
+
 ## Run the preview
 
 Build with the `libavcodec`, `libavutil`, and `libswscale` development libraries. The host needs an FFmpeg build with the `libx264` encoder. The client uses FFmpeg's native software `h264` decoder. These libraries provide codec and pixel conversion support without introducing a media transport framework.
@@ -52,15 +56,15 @@ The 1,200-byte UDP datagram limit and version-one transport header remain unchan
 | --- | --- | --- |
 | 0 | 4 | Magic `0x4c483236`, ASCII `LH26` |
 | 4 | 2 | Version 1 |
-| 6 | 2 | Profile 1, independent YUV420P H.264 preview |
-| 8 | 4 | Decoded width, even, 2 through 320 |
-| 12 | 4 | Decoded height, even, 2 through 180 |
+| 6 | 2 | 1: independent YUV420P frame with SPS, PPS, and IDR. 2: frame that depends on the previous one, with slices only |
+| 8 | 4 | Decoded width, even, 2 through 1920 |
+| 12 | 4 | Decoded height, even, 2 through 1080 |
 | 16 | 4 | CRC32 |
-| 20 | Remaining | Annex B bytes with SPS, PPS, and IDR |
+| 20 | Remaining | Annex B bytes |
 
 Integers use big-endian byte order. CRC32 uses reflected polynomial `0xedb88320`, initial and final XOR `0xffffffff`. It covers the first 16 bytes followed by compressed data, excluding the checksum field. The receiver checks it before invoking FFmpeg. This detects accidental corruption and is not authentication.
 
-The media envelope and access unit together are limited to 256 KiB. The transport's existing 4 MiB reassembly allocation remains fixed. The decoder owns one padded 256 KiB compressed input allocation and the application owns one 172,800-byte decoded RGB buffer. FFmpeg's coded-pixel limit is 61,440, allowing a 320 by 180 picture padded to 192 coded rows. Output must still match the smaller envelope dimensions before conversion.
+The media envelope and access unit together were limited to 256 KiB in milestone 4; the limit is now 2 MiB. The transport's existing 4 MiB reassembly allocation remains fixed. The decoder owns one padded compressed input allocation of that size. FFmpeg's coded-pixel limit is 1920 by 1088, which is 1080 rows padded to whole macroblocks. Output must still match the smaller envelope dimensions before conversion.
 
 Codec contexts, frames, and conversion contexts persist across frames. A capture size change replaces the encoder. FFmpeg owns additional bounded codec buffers, so application buffer sizes are not a total RSS guarantee. RSS measurements and sanitizers cover these allocations as well. There are no application frame queues.
 
