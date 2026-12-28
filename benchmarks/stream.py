@@ -11,6 +11,7 @@ import signal
 import socket
 import subprocess
 import sys
+import time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / 'tests'))
 from support import read_line  # noqa: E402
@@ -38,11 +39,13 @@ def run(build, size, frames, fps, extra, view):
     try:
         line = read_line(client.stdout, 5)
         assert line.startswith('Listening: '), line
+        started = time.monotonic()
         host = subprocess.Popen(
             [str(build / 'larp-host'), '--h264-synthetic', '127.0.0.1', line.split()[-1],
              str(frames), str(fps), '--size', size, *extra],
             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
         sent, host_cpu, host_rss = finish(host)
+        duration = time.monotonic() - started  # Longer than planned if the sender cannot keep up.
         received, client_cpu, client_rss = finish(client)
         assert host.returncode == 0 and client.returncode == 0, 'sender or receiver failed'
     finally:
@@ -50,9 +53,8 @@ def run(build, size, frames, fps, extra, view):
             if process and process.returncode is None:
                 os.kill(process.pid, signal.SIGKILL)
                 process.wait()
-    duration = frames / fps
     print(f'{size} at {fps} FPS, {frames} frames, host options: {" ".join(extra) or "none"}')
-    print(f'Bitrate: {last("Bytes", sent) * 8 / duration / 1e6:.2f} Mbps  '
+    print(f'Bitrate: {last("Bytes", sent) * 8 / duration / 1e6:.2f} Mbps  Sent at: {frames / duration:.1f} FPS  '
           f'Encode mean: {last("Encode mean us", sent)} us  '
           f'Decode mean: {last("Decode mean us", received)} us')
     print(f'Decoded: {last("Validated", received)}/{frames}  Corrupt: {last("Corrupt", received)}  '

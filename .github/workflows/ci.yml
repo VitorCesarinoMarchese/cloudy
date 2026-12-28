@@ -35,7 +35,7 @@ jobs:
           apt-get update
           apt-get install -y --no-install-recommends \
             ca-certificates cmake ffmpeg g++ git libavcodec-dev libavutil-dev \
-            libglib2.0-dev libpipewire-0.3-dev libsdl3-dev libsodium-dev \
+            libglib2.0-dev libpipewire-0.3-dev libsdl3-dev libsodium-dev libva-dev libdrm-dev \
             libswscale-dev ninja-build pipewire-bin pkg-config python3
       - uses: actions/checkout@v7
       - name: Build

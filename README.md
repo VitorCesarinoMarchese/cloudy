@@ -49,7 +49,7 @@ protocol, recovery, and acceptance evidence in reading order.
 
 ## Build and test
 
-Use a C++23 compiler and CMake 3.25 or newer. Python 3 enables the subprocess integration tests and RSS benchmarks. All builds require libsodium 1.0.18 or newer and the FFmpeg `libavcodec`, `libavutil`, and `libswscale` development libraries. Software encoding requires FFmpeg with `libx264`. Capture-enabled builds also require the PipeWire and GIO Unix development libraries. Use `-DLARP_CAPTURE=OFF` to build the transport, software codec, and receiver without desktop capture.
+Use a C++23 compiler and CMake 3.25 or newer. Python 3 enables the subprocess integration tests and RSS benchmarks. All builds require libsodium 1.0.18 or newer and the FFmpeg `libavcodec`, `libavutil`, and `libswscale` development libraries. Software encoding requires FFmpeg with `libx264`. Capture-enabled builds also require the PipeWire and GIO Unix development libraries. On Linux, VAAPI encoding requires libva and libdrm; `-DLARP_VAAPI=OFF` omits it. Use `-DLARP_CAPTURE=OFF` to build the transport, software codec, and receiver without desktop capture.
 
 Live preview builds require SDL3 3.2 or newer. Use `-DLARP_RENDER=OFF` to omit
 SDL3 and the window. Live windows use Wayland or X11; snapshot modes remain
@@ -134,12 +134,14 @@ The milestone-three capture and raw-preview commands are described in [the captu
 
 The `--h264` host mode captures the screen and streams it at up to 1920×1080 and 60 FPS. The client shows it with `--view-h264` or saves a snapshot with `--h264`. See [full-resolution streaming](docs/streaming.md) for the options, loss recovery, and measured cost, and [the software H.264 guide](docs/software-h264.md) for the codec format and the original Tailscale results.
 
+Add `--codec vaapi` to encode on an Intel or AMD GPU without copying the screen through the CPU. A live 1080p stream at 30 FPS then used 3.7% of one core on an i5-1235U laptop. See [the VAAPI guide](docs/vaapi.md).
+
 ## Adaptive software streaming
 
 Add `--adaptive 2000` to an H.264 host command to start at 2,000 kbps. The
 sender reports receiver loss, throughput, application RTT, and bitrate changes.
-The existing H.264 clients reply automatically. Adaptive mode currently requires
-the software encoder. See [usage and local verification](docs/adaptive.md), and
+The existing H.264 clients reply automatically. Adaptive mode works with the
+software and VAAPI encoders. See [usage and local verification](docs/adaptive.md), and
 [bandwidth changes and packet pacing](docs/bandwidth.md).
 
 ## License

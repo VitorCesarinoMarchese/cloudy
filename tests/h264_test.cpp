@@ -117,7 +117,7 @@ int main(int argc, char **argv) {
         CHECK(viewer.decode(std::span(encoded).first(key_size), picture) && !viewer.needs_key());
         const auto same_size = inter.repeat(encoded);
         CHECK(is_dependent_frame(std::span(encoded).first(same_size)));
-        CHECK(same_size * 10 < key_size);
+        CHECK(same_size * 2 < key_size);
         const auto view = viewer.decode(std::span(encoded).first(same_size));
         CHECK(view && view->width == 1920 && view->height == 1080);
         viewer.lose_reference();

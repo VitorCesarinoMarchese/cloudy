@@ -9,6 +9,7 @@
 #include <spa/buffer/meta.h>
 #include <spa/param/video/format-utils.h>
 #include <stdexcept>
+#include <sys/stat.h>
 #include <utility>
 namespace larp {
 namespace {
@@ -57,6 +58,7 @@ class PipeWireCapture final : public ScreenCapture {
     pw_buffer *loan_ = nullptr;
     CaptureStats stats_;
     unsigned buffers_ = 0;
+    bool gpu_ = false; // The negotiated format carries a modifier, so buffers are DMA-BUFs.
     void fail(const char *message) noexcept {
         std::snprintf(error_.data(), error_.size(), "%s", message);
     }
@@ -69,7 +71,8 @@ class PipeWireCapture final : public ScreenCapture {
     }
     static void added(void *data, pw_buffer *buffer) {
         auto &self = *static_cast<PipeWireCapture *>(data);
-        if (++self.buffers_ > 4 || buffer->buffer->n_datas != 1 ||
+        const auto planes = buffer->buffer->n_datas;
+        if (++self.buffers_ > 4 || planes < 1 || planes > (self.gpu_ ? 4U : 1U) ||
             buffer->buffer->datas[0].maxsize > 64U * 1024U * 1024U)
             self.fail("PipeWire exceeded the four-buffer or 64 MiB per-buffer limit");
     }
@@ -89,29 +92,83 @@ class PipeWireCapture final : public ScreenCapture {
         if (spa_format_video_raw_parse(param, &format) < 0 || !format.size.width ||
             !format.size.height || format.size.width > 4096 || format.size.height > 2160 ||
             (format.format != SPA_VIDEO_FORMAT_BGRx && format.format != SPA_VIDEO_FORMAT_BGRA &&
-             format.format != SPA_VIDEO_FORMAT_RGBx && format.format != SPA_VIDEO_FORMAT_RGBA) ||
-            (format.flags & SPA_VIDEO_FLAG_MODIFIER)) {
+             format.format != SPA_VIDEO_FORMAT_RGBx && format.format != SPA_VIDEO_FORMAT_RGBA)) {
             self.fail("unsupported screen format; requires packed 8-bit RGB, at most 4096x2160");
             return;
         }
         self.format_ = format;
+        self.gpu_ = format.flags & SPA_VIDEO_FLAG_MODIFIER;
         std::array<std::byte, 1024> storage{};
         spa_pod_builder builder = SPA_POD_BUILDER_INIT(storage.data(), storage.size());
         const auto stride = static_cast<int>(format.size.width * 4);
         const auto bytes = static_cast<int>(format.size.height * format.size.width * 4);
         const spa_pod *params[2];
-        params[0] = static_cast<spa_pod *>(spa_pod_builder_add_object(
-            &builder, SPA_TYPE_OBJECT_ParamBuffers, SPA_PARAM_Buffers, SPA_PARAM_BUFFERS_buffers,
-            SPA_POD_CHOICE_RANGE_Int(3, 2, 4), SPA_PARAM_BUFFERS_blocks, SPA_POD_Int(1),
-            SPA_PARAM_BUFFERS_size, SPA_POD_Int(bytes), SPA_PARAM_BUFFERS_stride,
-            SPA_POD_Int(stride), SPA_PARAM_BUFFERS_dataType,
-            SPA_POD_CHOICE_FLAGS_Int((1 << SPA_DATA_MemPtr) | (1 << SPA_DATA_MemFd))));
+        if (self.gpu_) // The driver decides the layout and number of planes.
+            params[0] = static_cast<spa_pod *>(spa_pod_builder_add_object(
+                &builder, SPA_TYPE_OBJECT_ParamBuffers, SPA_PARAM_Buffers,
+                SPA_PARAM_BUFFERS_buffers, SPA_POD_CHOICE_RANGE_Int(3, 2, 4),
+                SPA_PARAM_BUFFERS_dataType, SPA_POD_CHOICE_FLAGS_Int(1 << SPA_DATA_DmaBuf)));
+        else
+            params[0] = static_cast<spa_pod *>(spa_pod_builder_add_object(
+                &builder, SPA_TYPE_OBJECT_ParamBuffers, SPA_PARAM_Buffers,
+                SPA_PARAM_BUFFERS_buffers, SPA_POD_CHOICE_RANGE_Int(3, 2, 4),
+                SPA_PARAM_BUFFERS_blocks, SPA_POD_Int(1), SPA_PARAM_BUFFERS_size,
+                SPA_POD_Int(bytes), SPA_PARAM_BUFFERS_stride, SPA_POD_Int(stride),
+                SPA_PARAM_BUFFERS_dataType,
+                SPA_POD_CHOICE_FLAGS_Int((1 << SPA_DATA_MemPtr) | (1 << SPA_DATA_MemFd))));
         params[1] = static_cast<spa_pod *>(
             spa_pod_builder_add_object(&builder, SPA_TYPE_OBJECT_ParamMeta, SPA_PARAM_Meta,
                                        SPA_PARAM_META_type, SPA_POD_Id(SPA_META_VideoCrop),
                                        SPA_PARAM_META_size, SPA_POD_Int(sizeof(spa_meta_region))));
         if (pw_stream_update_params(self.stream_.get(), params, 2) < 0)
             self.fail("PipeWire buffer negotiation failed");
+    }
+    using Pixels = std::optional<std::variant<PackedPixels, DmaBufPixels>>;
+    static Pixels mapped_pixels(const spa_data &d, std::uint32_t x, std::uint32_t y,
+                                std::uint32_t width, std::uint32_t height, PixelOrder order) {
+        const auto stride = static_cast<std::uint32_t>(d.chunk->stride);
+        const auto offset = std::size_t(y) * stride + std::size_t(x) * 4;
+        if (!d.data || (d.type != SPA_DATA_MemPtr && d.type != SPA_DATA_MemFd) ||
+            d.chunk->offset > d.maxsize || d.chunk->size > d.maxsize - d.chunk->offset ||
+            offset > d.chunk->size)
+            return {};
+        const PackedPixels pixels{
+            std::span(static_cast<const std::byte *>(d.data) + d.chunk->offset + offset,
+                      d.chunk->size - offset),
+            width, height, stride, order};
+        if (!valid_pixels(pixels))
+            return {};
+        return pixels;
+    }
+    static Pixels gpu_pixels(const spa_buffer &buffer, const spa_video_info_raw &format,
+                             std::uint32_t x, std::uint32_t y, std::uint32_t width,
+                             std::uint32_t height, PixelOrder order) {
+        DmaBufPixels pixels{static_cast<int>(buffer.datas[0].fd),
+                            format.modifier,
+                            {format.size.width, format.size.height},
+                            x,
+                            y,
+                            width,
+                            height,
+                            buffer.n_datas,
+                            {},
+                            order};
+        if (buffer.n_datas > pixels.planes.size())
+            return {};
+        struct stat first{};
+        for (std::uint32_t i = 0; i < buffer.n_datas; ++i) {
+            const auto &d = buffer.datas[i];
+            struct stat current{};
+            // Planes may use duplicate descriptors, but must share one buffer.
+            if (d.type != SPA_DATA_DmaBuf || !d.chunk || d.chunk->stride <= 0 ||
+                fstat(static_cast<int>(d.fd), i ? &current : &first) < 0 ||
+                (i && (current.st_dev != first.st_dev || current.st_ino != first.st_ino)))
+                return {};
+            pixels.planes[i] = {d.chunk->offset, static_cast<std::uint32_t>(d.chunk->stride)};
+        }
+        if (!valid_pixels(pixels))
+            return {};
+        return pixels;
     }
     static void process(void *data) {
         auto &self = *static_cast<PipeWireCapture *>(data);
@@ -142,20 +199,14 @@ class PipeWireCapture final : public ScreenCapture {
         if (self.error_[0])
             return;
         const auto *buffer = latest->buffer;
-        if (buffer->n_datas != 1) {
-            ++self.stats_.malformed;
-            return;
-        }
         const auto &d = buffer->datas[0];
-        if (!d.data || !d.chunk || d.chunk->stride <= 0 ||
-            (d.type != SPA_DATA_MemPtr && d.type != SPA_DATA_MemFd) ||
-            d.chunk->offset > d.maxsize || d.chunk->size > d.maxsize - d.chunk->offset ||
+        if (buffer->n_datas < 1 || !d.chunk || d.chunk->stride <= 0 ||
             (static_cast<std::uint32_t>(d.chunk->flags) & SPA_CHUNK_FLAG_CORRUPTED)) {
             ++self.stats_.malformed;
             return;
         }
         auto width = self.format_.size.width, height = self.format_.size.height;
-        std::size_t offset = 0;
+        std::uint32_t x = 0, y = 0;
         if (auto *crop = static_cast<spa_meta_region *>(
                 spa_buffer_find_meta_data(buffer, SPA_META_VideoCrop, sizeof(spa_meta_region)));
             crop && spa_meta_region_is_valid(crop)) {
@@ -166,35 +217,59 @@ class PipeWireCapture final : public ScreenCapture {
                 ++self.stats_.malformed;
                 return;
             }
-            offset = std::size_t(region.position.y) * static_cast<std::uint32_t>(d.chunk->stride) +
-                     std::size_t(region.position.x) * 4;
+            x = static_cast<std::uint32_t>(region.position.x);
+            y = static_cast<std::uint32_t>(region.position.y);
             width = region.size.width;
             height = region.size.height;
         }
-        if (offset > d.chunk->size) {
-            ++self.stats_.malformed;
-            return;
-        }
-        const auto bytes =
-            std::span(static_cast<const std::byte *>(d.data) + d.chunk->offset + offset,
-                      d.chunk->size - offset);
         const auto order = self.format_.format == SPA_VIDEO_FORMAT_BGRx ||
                                    self.format_.format == SPA_VIDEO_FORMAT_BGRA
                                ? PixelOrder::bgrx
                                : PixelOrder::rgbx;
-        const PackedPixels pixels{bytes, width, height, static_cast<std::uint32_t>(d.chunk->stride),
-                                  order};
-        if (!valid_pixels(pixels)) {
+        const auto pixels = self.gpu_
+                                ? gpu_pixels(*buffer, self.format_, x, y, width, height, order)
+                                : mapped_pixels(d, x, y, width, height, order);
+        if (!pixels) {
             ++self.stats_.malformed;
             return;
         }
-        self.ready_ = CapturedFrame{pixels, now_us()};
+        self.ready_ = CapturedFrame{*pixels, now_us()};
         self.loan_ = std::exchange(loan.buffer, nullptr);
         ++self.stats_.received;
     }
 
+    static const spa_pod *offer(spa_pod_builder &builder, unsigned fps,
+                                std::span<const std::uint64_t> modifiers) {
+        const spa_rectangle preferred{1920, 1080}, minimum{1, 1}, maximum{4096, 2160};
+        const spa_fraction rate{fps, 1}, slow{0, 1}, fast{144, 1};
+        spa_pod_frame object{};
+        spa_pod_builder_push_object(&builder, &object, SPA_TYPE_OBJECT_Format,
+                                    SPA_PARAM_EnumFormat);
+        spa_pod_builder_add(
+            &builder, SPA_FORMAT_mediaType, SPA_POD_Id(SPA_MEDIA_TYPE_video),
+            SPA_FORMAT_mediaSubtype, SPA_POD_Id(SPA_MEDIA_SUBTYPE_raw), SPA_FORMAT_VIDEO_format,
+            SPA_POD_CHOICE_ENUM_Id(5, SPA_VIDEO_FORMAT_BGRx, SPA_VIDEO_FORMAT_BGRx,
+                                   SPA_VIDEO_FORMAT_BGRA, SPA_VIDEO_FORMAT_RGBx,
+                                   SPA_VIDEO_FORMAT_RGBA),
+            SPA_FORMAT_VIDEO_size, SPA_POD_CHOICE_RANGE_Rectangle(&preferred, &minimum, &maximum),
+            SPA_FORMAT_VIDEO_framerate, SPA_POD_CHOICE_RANGE_Fraction(&rate, &slow, &fast), 0);
+        if (!modifiers.empty()) {
+            // The source picks the modifier, because it allocates the buffers.
+            spa_pod_builder_prop(&builder, SPA_FORMAT_VIDEO_modifier,
+                                 SPA_POD_PROP_FLAG_MANDATORY | SPA_POD_PROP_FLAG_DONT_FIXATE);
+            spa_pod_frame choice{};
+            spa_pod_builder_push_choice(&builder, &choice, SPA_CHOICE_Enum, 0);
+            // The first entry is the default; the alternatives follow it.
+            spa_pod_builder_long(&builder, static_cast<std::int64_t>(modifiers[0]));
+            for (const auto modifier : modifiers)
+                spa_pod_builder_long(&builder, static_cast<std::int64_t>(modifier));
+            spa_pod_builder_pop(&builder, &choice);
+        }
+        return static_cast<const spa_pod *>(spa_pod_builder_pop(&builder, &object));
+    }
+
   public:
-    explicit PipeWireCapture(unsigned fps) {
+    PipeWireCapture(unsigned fps, std::span<const std::uint64_t> modifiers) {
         if (!loop_)
             throw std::runtime_error("cannot create PipeWire loop");
         context_ = open_capture_context(pw_main_loop_get_loop(loop_.get()));
@@ -225,22 +300,21 @@ class PipeWireCapture final : public ScreenCapture {
         }();
         pw_stream_add_listener(stream_.get(), &listener_.hook, &events, this);
         listener_.attached = true;
-        std::array<std::byte, 1024> storage{};
+        std::array<std::byte, 4096> storage{};
         spa_pod_builder builder = SPA_POD_BUILDER_INIT(storage.data(), storage.size());
-        const spa_rectangle preferred{1920, 1080}, minimum{1, 1}, maximum{4096, 2160};
-        const spa_fraction rate{fps, 1}, slow{0, 1}, fast{144, 1};
-        const auto *param = static_cast<spa_pod *>(spa_pod_builder_add_object(
-            &builder, SPA_TYPE_OBJECT_Format, SPA_PARAM_EnumFormat, SPA_FORMAT_mediaType,
-            SPA_POD_Id(SPA_MEDIA_TYPE_video), SPA_FORMAT_mediaSubtype,
-            SPA_POD_Id(SPA_MEDIA_SUBTYPE_raw), SPA_FORMAT_VIDEO_format,
-            SPA_POD_CHOICE_ENUM_Id(4, SPA_VIDEO_FORMAT_BGRx, SPA_VIDEO_FORMAT_BGRA,
-                                   SPA_VIDEO_FORMAT_RGBx, SPA_VIDEO_FORMAT_RGBA),
-            SPA_FORMAT_VIDEO_size, SPA_POD_CHOICE_RANGE_Rectangle(&preferred, &minimum, &maximum),
-            SPA_FORMAT_VIDEO_framerate, SPA_POD_CHOICE_RANGE_Fraction(&rate, &slow, &fast)));
+        // In order of preference: GPU buffers, then shared memory.
+        std::array<const spa_pod *, 2> formats{};
+        std::uint32_t count = 0;
+        if (!modifiers.empty())
+            formats[count++] = offer(builder, fps, modifiers);
+        formats[count++] = offer(builder, fps, {});
+        if (!formats[0] || !formats[count - 1])
+            throw std::runtime_error("too many capture formats");
         const auto flags =
             static_cast<pw_stream_flags>(PW_STREAM_FLAG_AUTOCONNECT | PW_STREAM_FLAG_MAP_BUFFERS);
         if (pw_stream_connect(stream_.get(), PW_DIRECTION_INPUT,
-                              serial.empty() ? portal_.node() : PW_ID_ANY, flags, &param, 1) < 0)
+                              serial.empty() ? portal_.node() : PW_ID_ANY, flags, formats.data(),
+                              count) < 0)
             throw std::runtime_error("cannot connect screen stream");
     }
     void release() override {
@@ -277,7 +351,8 @@ class PipeWireCapture final : public ScreenCapture {
     }
 };
 } // namespace
-std::unique_ptr<ScreenCapture> open_screen_capture(unsigned fps) {
-    return std::make_unique<PipeWireCapture>(fps);
+std::unique_ptr<ScreenCapture> open_screen_capture(unsigned fps,
+                                                   std::span<const std::uint64_t> modifiers) {
+    return std::make_unique<PipeWireCapture>(fps, modifiers);
 }
 } // namespace larp

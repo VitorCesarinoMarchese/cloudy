@@ -17,9 +17,9 @@ int main(int argc, char **argv) {
         std::uint64_t frames = 0, changes = 0, previous = 0;
         while (larp::now_us() - start < std::uint64_t(seconds) * 1000000) {
             if (auto frame = capture->next(std::chrono::milliseconds(100))) {
-                const auto preview =
-                    larp::preview_size({frame->pixels.width, frame->pixels.height});
-                if (!larp::copy_rgb(frame->pixels, pixels, preview))
+                const auto &source = std::get<larp::PackedPixels>(frame->pixels);
+                const auto preview = larp::preview_size({source.width, source.height});
+                if (!larp::copy_rgb(source, pixels, preview))
                     throw std::runtime_error("cannot convert captured pixels");
                 if (!frames)
                     std::cout << "Preview: " << preview.width << 'x' << preview.height << '\n'
