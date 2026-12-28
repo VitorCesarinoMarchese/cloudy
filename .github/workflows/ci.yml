@@ -65,3 +65,34 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
+
+  windows:
+    name: Windows ${{ matrix.name }}
+    runs-on: windows-2025
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Release
+            options: -DCMAKE_BUILD_TYPE=Release
+          - name: sanitizers # ASan and UBSan; LeakSanitizer does not support Windows.
+            options: -DCMAKE_BUILD_TYPE=Debug -DCLOUDY_SANITIZE=ON
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: CLANG64
+          update: true
+          pacboy: >-
+            clang:p cmake:p compiler-rt:p ffmpeg:p libsodium:p ninja:p
+            pkgconf:p python:p sdl3:p
+      - uses: actions/checkout@v7
+      - name: Build
+        run: |
+          cmake -S . -B build -G Ninja ${{ matrix.options }}
+          cmake --build build
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
