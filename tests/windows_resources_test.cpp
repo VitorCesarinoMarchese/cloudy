@@ -27,19 +27,24 @@ Usage usage() {
         throw std::runtime_error("this system does not report process usage");
     return result;
 }
+// Heaps keep growing while caches and fragmentation settle, so one interval
+// proves little. A leak grows in every round; settled memory stops growing.
 template <class Cycle> void stable(const char *name, unsigned cycles, Cycle cycle) {
-    for (unsigned i = 0; i < cycles / 4; ++i)
-        cycle(); // Warm caches and lazily loaded libraries.
-    const auto before = usage();
-    for (unsigned i = 0; i < cycles; ++i)
-        cycle();
-    const auto after = usage();
-    const auto growth = after.bytes > before.bytes ? after.bytes - before.bytes : 0;
-    std::cout << name << ": handles " << before.handles << " -> " << after.handles
-              << ", private bytes growth " << growth << '\n';
-    // Allows allocator noise. Small leaks show only in the longer socket loop.
-    if (after.handles > before.handles + 2 || growth > 512 * 1024)
-        throw std::runtime_error(std::string(name) + " resources grew");
+    bool settled = false;
+    auto before = usage();
+    for (unsigned round = 0; round < 6; ++round) {
+        for (unsigned i = 0; i < cycles; ++i)
+            cycle();
+        const auto after = usage();
+        const auto growth = after.bytes > before.bytes ? after.bytes - before.bytes : 0;
+        std::cout << name << " round " << round << ": handles " << before.handles << " -> "
+                  << after.handles << ", private bytes " << after.bytes << ", growth " << growth
+                  << '\n';
+        settled = round && after.handles <= before.handles && growth <= 64 * 1024;
+        before = after;
+    }
+    if (!settled)
+        throw std::runtime_error(std::string(name) + " resources grew in the final round");
 }
 } // namespace
 int main(int argc, char **argv) {
@@ -47,7 +52,7 @@ int main(int argc, char **argv) {
     try {
         if (argc != 2)
             throw std::runtime_error("usage: windows-resources-test DIRECTORY");
-        stable("sockets", 20000, [] {
+        stable("sockets", 4000, [] {
             const UdpSocket socket(Endpoint::parse("127.0.0.1", 0));
             const UdpSocket peer(Endpoint::parse("127.0.0.1", 0));
             const std::byte value{1};
@@ -55,14 +60,14 @@ int main(int argc, char **argv) {
         });
         const auto path = std::filesystem::path(argv[1]) / "resources-test.key";
         std::filesystem::remove(path);
-        stable("private files", 4000, [&] {
+        stable("private files", 1000, [&] {
             std::vector<std::byte> bytes(32);
             create_private_file(path.string(), bytes);
             if (!read_private_file(path.string(), bytes))
                 throw std::runtime_error("private file rejected");
             std::filesystem::remove(path);
         });
-        stable("codec", 200, [] {
+        stable("codec", 100, [] {
             std::vector<std::byte> rgb(320 * 180 * 3), encoded(h264_capacity);
             H264Encoder encoder(320, 180, 30);
             H264Decoder decoder;
