@@ -80,15 +80,17 @@ void UdpSocket::send(const Endpoint &destination, std::span<const std::byte> dat
 ReceiveResult UdpSocket::receive(std::span<std::byte> buffer, int timeout_ms) const {
     if (timeout_ms < 0)
         throw std::invalid_argument("negative receive timeout");
-    pollfd descriptor{fd_, POLLIN, 0};
-    const int ready = poll(&descriptor, 1, timeout_ms);
-    if (ready < 0) {
-        if (errno == EINTR)
+    if (timeout_ms) { // The socket never blocks, so an immediate check needs no poll.
+        pollfd descriptor{fd_, POLLIN, 0};
+        const int ready = poll(&descriptor, 1, timeout_ms);
+        if (ready < 0) {
+            if (errno == EINTR)
+                return {ReceiveStatus::timeout, 0, {}};
+            fail("poll");
+        }
+        if (!ready)
             return {ReceiveStatus::timeout, 0, {}};
-        fail("poll");
     }
-    if (!ready)
-        return {ReceiveStatus::timeout, 0, {}};
     sockaddr_in address{};
     socklen_t size = sizeof(address);
     const auto count = recvfrom(fd_, buffer.data(), buffer.size(), MSG_TRUNC,
