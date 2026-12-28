@@ -2,13 +2,17 @@
 #include "capture/linux/context.hpp"
 #include "capture/linux/portal.hpp"
 #include "common/runtime.hpp"
+#include <algorithm>
 #include <array>
 #include <cerrno>
 #include <cstdio>
+#include <cstdlib>
+#include <mutex>
 #include <pipewire/pipewire.h>
 #include <spa/buffer/meta.h>
 #include <spa/param/video/format-utils.h>
 #include <stdexcept>
+#include <string>
 #include <sys/stat.h>
 #include <utility>
 namespace larp {
@@ -22,8 +26,8 @@ struct PwRuntime {
     }
 };
 struct LoopDelete {
-    void operator()(pw_main_loop *p) const {
-        pw_main_loop_destroy(p);
+    void operator()(pw_thread_loop *p) const {
+        pw_thread_loop_destroy(p);
     }
 };
 struct CoreDelete {
@@ -44,23 +48,45 @@ struct Listener {
             spa_hook_remove(&hook);
     }
 };
+struct LoopLock {
+    pw_thread_loop *loop;
+    explicit LoopLock(pw_thread_loop *p) : loop(p) {
+        pw_thread_loop_lock(loop);
+    }
+    ~LoopLock() {
+        pw_thread_loop_unlock(loop);
+    }
+    LoopLock(const LoopLock &) = delete;
+    LoopLock &operator=(const LoopLock &) = delete;
+};
+// PipeWire runs on its own thread, which returns replaced buffers to the compositor
+// at once and notes when each frame arrives, even while the caller encodes or sends.
+// The loop lock guards everything that the callbacks touch.
 class PipeWireCapture final : public ScreenCapture {
     PwRuntime runtime_;
-    PortalSession portal_;
-    std::unique_ptr<pw_main_loop, LoopDelete> loop_{pw_main_loop_new(nullptr)};
+    // Tests capture a local node instead of asking the user for a screen.
+    const char *local_node_ = std::getenv("LARP_TEST_PIPEWIRE_NODE");
+    std::optional<PortalSession> portal_;
+    std::unique_ptr<pw_thread_loop, LoopDelete> loop_{pw_thread_loop_new("larp-capture", nullptr)};
     std::unique_ptr<pw_context, ContextDelete> context_;
     std::unique_ptr<pw_core, CoreDelete> core_;
     std::unique_ptr<pw_stream, StreamDelete> stream_;
     Listener listener_;
     spa_video_info_raw format_{};
     std::array<char, 256> error_{};
-    std::optional<CapturedFrame> ready_;
-    pw_buffer *loan_ = nullptr;
+    std::optional<CapturedFrame> ready_; // Newest frame, in pending_.
+    pw_buffer *pending_ = nullptr;
+    pw_buffer *loan_ = nullptr; // Read by the caller without the loop lock.
+    std::mutex reading_;        // Held by the caller for as long as it has a loan.
+    std::unique_lock<std::mutex> reader_{reading_, std::defer_lock};
+    std::array<std::uint64_t, 16> arrivals_{};
+    std::uint64_t arrived_ = 0;
     CaptureStats stats_;
     unsigned buffers_ = 0;
     bool gpu_ = false; // The negotiated format carries a modifier, so buffers are DMA-BUFs.
     void fail(const char *message) noexcept {
         std::snprintf(error_.data(), error_.size(), "%s", message);
+        pw_thread_loop_signal(loop_.get(), false);
     }
     static void state(void *data, pw_stream_state previous, pw_stream_state current,
                       const char *error) {
@@ -79,9 +105,14 @@ class PipeWireCapture final : public ScreenCapture {
     static void removed(void *data, pw_buffer *buffer) {
         auto &self = *static_cast<PipeWireCapture *>(data);
         --self.buffers_;
-        if (self.loan_ == buffer) {
-            self.loan_ = nullptr;
+        if (self.pending_ == buffer) {
+            self.pending_ = nullptr;
             self.ready_.reset();
+        }
+        if (self.loan_ == buffer) {
+            // PipeWire unmaps it next, so wait until the caller has finished reading.
+            const std::lock_guard wait(self.reading_);
+            self.loan_ = nullptr;
         }
     }
     static void parameter(void *data, std::uint32_t id, const spa_pod *param) {
@@ -102,16 +133,16 @@ class PipeWireCapture final : public ScreenCapture {
         spa_pod_builder builder = SPA_POD_BUILDER_INIT(storage.data(), storage.size());
         const auto stride = static_cast<int>(format.size.width * 4);
         const auto bytes = static_cast<int>(format.size.height * format.size.width * 4);
-        const spa_pod *params[2];
+        const spa_pod *params[3];
         if (self.gpu_) // The driver decides the layout and number of planes.
             params[0] = static_cast<spa_pod *>(spa_pod_builder_add_object(
                 &builder, SPA_TYPE_OBJECT_ParamBuffers, SPA_PARAM_Buffers,
-                SPA_PARAM_BUFFERS_buffers, SPA_POD_CHOICE_RANGE_Int(3, 2, 4),
+                SPA_PARAM_BUFFERS_buffers, SPA_POD_CHOICE_RANGE_Int(4, 2, 4),
                 SPA_PARAM_BUFFERS_dataType, SPA_POD_CHOICE_FLAGS_Int(1 << SPA_DATA_DmaBuf)));
         else
             params[0] = static_cast<spa_pod *>(spa_pod_builder_add_object(
                 &builder, SPA_TYPE_OBJECT_ParamBuffers, SPA_PARAM_Buffers,
-                SPA_PARAM_BUFFERS_buffers, SPA_POD_CHOICE_RANGE_Int(3, 2, 4),
+                SPA_PARAM_BUFFERS_buffers, SPA_POD_CHOICE_RANGE_Int(4, 2, 4),
                 SPA_PARAM_BUFFERS_blocks, SPA_POD_Int(1), SPA_PARAM_BUFFERS_size,
                 SPA_POD_Int(bytes), SPA_PARAM_BUFFERS_stride, SPA_POD_Int(stride),
                 SPA_PARAM_BUFFERS_dataType,
@@ -120,7 +151,11 @@ class PipeWireCapture final : public ScreenCapture {
             spa_pod_builder_add_object(&builder, SPA_TYPE_OBJECT_ParamMeta, SPA_PARAM_Meta,
                                        SPA_PARAM_META_type, SPA_POD_Id(SPA_META_VideoCrop),
                                        SPA_PARAM_META_size, SPA_POD_Int(sizeof(spa_meta_region))));
-        if (pw_stream_update_params(self.stream_.get(), params, 2) < 0)
+        params[2] = static_cast<spa_pod *>(
+            spa_pod_builder_add_object(&builder, SPA_TYPE_OBJECT_ParamMeta, SPA_PARAM_Meta,
+                                       SPA_PARAM_META_type, SPA_POD_Id(SPA_META_Header),
+                                       SPA_PARAM_META_size, SPA_POD_Int(sizeof(spa_meta_header))));
+        if (pw_stream_update_params(self.stream_.get(), params, 3) < 0)
             self.fail("PipeWire buffer negotiation failed");
     }
     using Pixels = std::optional<std::variant<PackedPixels, DmaBufPixels>>;
@@ -185,9 +220,12 @@ class PipeWireCapture final : public ScreenCapture {
         }
         if (!latest)
             return;
-        if (self.loan_)
+        self.arrivals_[self.arrived_++ % self.arrivals_.size()] = now_us();
+        if (self.pending_) {
             ++self.stats_.superseded;
-        self.release();
+            self.ready_.reset();
+            pw_stream_queue_buffer(self.stream_.get(), std::exchange(self.pending_, nullptr));
+        }
         struct ReturnBuffer {
             pw_stream *stream;
             pw_buffer *buffer;
@@ -233,9 +271,25 @@ class PipeWireCapture final : public ScreenCapture {
             ++self.stats_.malformed;
             return;
         }
-        self.ready_ = CapturedFrame{*pixels, now_us()};
-        self.loan_ = std::exchange(loan.buffer, nullptr);
+        const auto *header = static_cast<const spa_meta_header *>(
+            spa_buffer_find_meta_data(buffer, SPA_META_Header, sizeof(spa_meta_header)));
+        self.ready_ = CapturedFrame{
+            *pixels, now_us(),
+            header && header->pts > 0 ? static_cast<std::uint64_t>(header->pts) / 1000 : 0};
+        self.pending_ = std::exchange(loan.buffer, nullptr);
         ++self.stats_.received;
+        pw_thread_loop_signal(self.loop_.get(), false);
+    }
+    // The usual gap between frames. The median ignores pauses while nothing moves.
+    std::uint64_t interval() const {
+        const auto count = arrivals_.size();
+        if (arrived_ < count)
+            return 0;
+        std::array<std::uint64_t, std::tuple_size_v<decltype(arrivals_)> - 1> gaps;
+        for (std::size_t i = 0; i < gaps.size(); ++i)
+            gaps[i] = arrivals_[(arrived_ + i + 1) % count] - arrivals_[(arrived_ + i) % count];
+        std::nth_element(gaps.begin(), gaps.begin() + gaps.size() / 2, gaps.end());
+        return gaps[gaps.size() / 2];
     }
 
     static const spa_pod *offer(spa_pod_builder &builder, unsigned fps,
@@ -272,17 +326,21 @@ class PipeWireCapture final : public ScreenCapture {
     PipeWireCapture(unsigned fps, std::span<const std::uint64_t> modifiers) {
         if (!loop_)
             throw std::runtime_error("cannot create PipeWire loop");
-        context_ = open_capture_context(pw_main_loop_get_loop(loop_.get()));
+        context_ = open_capture_context(pw_thread_loop_get_loop(loop_.get()));
         if (!context_)
             throw std::runtime_error("cannot create PipeWire context");
-        core_.reset(pw_context_connect_fd(context_.get(), portal_.open_remote(), nullptr, 0));
+        if (!local_node_)
+            portal_.emplace();
+        core_.reset(portal_
+                        ? pw_context_connect_fd(context_.get(), portal_->open_remote(), nullptr, 0)
+                        : pw_context_connect(context_.get(), nullptr, 0));
         if (!core_)
             throw std::runtime_error("cannot connect to portal PipeWire remote");
         auto *properties = pw_properties_new(PW_KEY_MEDIA_TYPE, "Video", PW_KEY_MEDIA_CATEGORY,
                                              "Capture", PW_KEY_MEDIA_ROLE, "Screen", nullptr);
         if (!properties)
             throw std::runtime_error("cannot allocate PipeWire properties");
-        const auto serial = portal_.serial();
+        const auto serial = portal_ ? portal_->serial() : std::string();
         if (!serial.empty())
             pw_properties_set(properties, PW_KEY_TARGET_OBJECT, serial.c_str());
         stream_.reset(pw_stream_new(core_.get(), "L.A.R.P. screen capture", properties));
@@ -313,12 +371,23 @@ class PipeWireCapture final : public ScreenCapture {
         const auto flags =
             static_cast<pw_stream_flags>(PW_STREAM_FLAG_AUTOCONNECT | PW_STREAM_FLAG_MAP_BUFFERS);
         if (pw_stream_connect(stream_.get(), PW_DIRECTION_INPUT,
-                              serial.empty() ? portal_.node() : PW_ID_ANY, flags, formats.data(),
-                              count) < 0)
+                              !portal_         ? number(local_node_, 1, 0x7fffffff)
+                              : serial.empty() ? portal_->node()
+                                               : PW_ID_ANY,
+                              flags, formats.data(), count) < 0)
             throw std::runtime_error("cannot connect screen stream");
+        if (pw_thread_loop_start(loop_.get()) < 0)
+            throw std::runtime_error("cannot start the PipeWire thread");
+    }
+    ~PipeWireCapture() override {
+        release();
+        pw_thread_loop_stop(loop_.get()); // Members can then be destroyed without the lock.
     }
     void release() override {
-        ready_.reset();
+        if (!reader_.owns_lock())
+            return;
+        reader_.unlock(); // First, because removed() may hold the loop lock and wait for this.
+        const LoopLock lock(loop_.get());
         if (loan_)
             pw_stream_queue_buffer(stream_.get(), std::exchange(loan_, nullptr));
     }
@@ -327,26 +396,32 @@ class PipeWireCapture final : public ScreenCapture {
             throw std::invalid_argument("capture timeout must be 0 through 5000 ms");
         release();
         const auto until = Clock::now() + timeout;
-        do {
-            if (portal_.closed())
+        while (true) {
+            if (portal_ && portal_->closed())
                 throw std::runtime_error("screen sharing session closed");
+            const LoopLock lock(loop_.get());
             if (error_[0])
                 throw std::runtime_error(error_.data());
-            const auto remaining =
-                std::chrono::duration_cast<std::chrono::milliseconds>(until - Clock::now()).count();
-            const int waited =
-                pw_loop_iterate(pw_main_loop_get_loop(loop_.get()),
-                                static_cast<int>(std::clamp<std::int64_t>(remaining, 0, 10)));
-            if (waited < 0 && waited != -EINTR)
-                throw std::runtime_error("PipeWire event loop failed");
-            if (error_[0])
-                throw std::runtime_error(error_.data());
-            if (ready_)
-                break;
-        } while (Clock::now() < until);
-        return ready_;
+            if (!ready_) {
+                const auto remaining = std::chrono::nanoseconds(until - Clock::now()).count();
+                if (remaining <= 0)
+                    return {};
+                timespec wake{};
+                pw_thread_loop_get_time(loop_.get(), &wake,
+                                        std::min<std::int64_t>(remaining, 10000000));
+                pw_thread_loop_timed_wait_full(loop_.get(), &wake);
+            }
+            if (ready_ && !error_[0]) {
+                reader_.lock();
+                loan_ = std::exchange(pending_, nullptr);
+                auto frame = *std::exchange(ready_, std::nullopt);
+                frame.interval_us = interval();
+                return frame;
+            }
+        }
     }
     CaptureStats statistics() const override {
+        const LoopLock lock(loop_.get());
         return stats_;
     }
 };

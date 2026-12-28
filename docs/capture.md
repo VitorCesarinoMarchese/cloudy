@@ -63,7 +63,7 @@ checks and buffer limits still apply.
 
 `ScreenCapture::next` accepts caller-owned RGB storage and a bounded wait, then returns frame dimensions and a local receipt timestamp. The buffer must have at least 172,800 bytes. Capture does not retain the storage after `next` returns, including on failure. Callers must use each capture instance on one thread.
 
-The implementation drives PipeWire callbacks on the calling thread. It drains available buffers, discards older ones, converts the newest one directly into the caller's storage, and requeues the PipeWire buffer before returning. There is no worker thread, mutex, mailbox, or application frame queue.
+PipeWire callbacks now run on their own thread; see [frame timing](#frame-timing). In milestone three they ran on the calling thread, without a worker thread or mutex.
 
 The host keeps one 172,820-byte raw-frame buffer and one 1,200-byte packet buffer. The receiver retains its existing 4 MiB reassembly buffer. Previews fit within 320×180, preserve aspect ratio up to integer rounding, and never upscale. Conversion uses nearest-neighbor sampling and produces packed RGB24 without a native-resolution intermediate copy.
 
@@ -71,7 +71,37 @@ PipeWire negotiates two through four CPU-mappable source buffers. Sources must b
 
 The adapter validates positive stride, chunk offsets, available byte counts, corruption flags, and crop bounds before reading pixels. Unsupported layouts and malformed buffers cannot write outside the preview buffer. DMA-BUF-only and modifier layouts are unsupported in this milestone. Alpha and cursor metadata are not transmitted; the portal's default hidden cursor mode is used.
 
-The timestamp records when the application handles the source buffer, before conversion. It is not a compositor presentation timestamp or a glass-to-glass latency measurement. Slow sending can leave capture buffers waiting until the next pull; older available buffers are discarded then.
+The timestamp records when the application handles the source buffer, before conversion. It is not a compositor presentation timestamp or a glass-to-glass latency measurement. The capture thread discards older buffers as soon as a newer one arrives, even while the host is encoding or sending.
+
+## Frame timing
+
+A plain timer reads frames at the right rate but at a random offset from the
+compositor. If a frame arrives just after the timer looked, it waits almost a
+whole refresh, and so does every frame after it. Two parts avoid that:
+
+- PipeWire runs on its own thread. It gives replaced buffers straight back to the
+  compositor and notes when each frame arrives. The host still borrows one buffer
+  while it encodes, and at most one newer frame waits. There is no queue.
+- `FrameClock` measures the gap between arrivals. If the screen runs at a whole
+  multiple of the stream rate, within 2%, it reads each wanted frame 1 ms after it
+  arrives. Otherwise, for example from 144 Hz to 60 FPS, it stays a plain timer.
+
+The idea of a separate capture thread that never keeps the compositor waiting comes
+from reading [GPU Screen Recorder](https://git.dec05eba.com/gpu-screen-recorder/about/).
+That program is GPL-3.0, so no code was taken from it.
+
+`benchmarks/capture.py` streams a local 1920×1080 PipeWire source, which stands in
+for the compositor and needs no screen selection:
+
+```sh
+python3 benchmarks/capture.py build-release --source-fps 60 --fps 60 -- --codec vaapi --adaptive 8000
+```
+
+On an i5-1235U laptop, frames were 2 to 15 ms old when encoding began, depending on
+how the run happened to start. They are now 1.3 to 1.6 ms old on average. The source
+never ran out of buffers before or after at 60 Hz. See the
+[log](../benchmarks/results/capture-source-laptop.log). This source sends shared
+memory, so the benchmark does not cover GPU buffers from a real compositor.
 
 ## Raw-frame envelope
 

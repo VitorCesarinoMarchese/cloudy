@@ -1,5 +1,6 @@
 #include "host/capture_main.hpp"
 #include "capture/capture.hpp"
+#include "capture/frame_clock.hpp"
 #include "codec/h264.hpp"
 #include "codec/options.hpp"
 #include "common/runtime.hpp"
@@ -8,6 +9,7 @@
 #include "protocol/packet.hpp"
 #include "transport/adaptive_sender.hpp"
 #include "transport/send_frame.hpp"
+#include <algorithm>
 #include <array>
 #include <iostream>
 #include <thread>
@@ -39,15 +41,17 @@ int capture_main(int argc, char **argv, const larp::NetworkOptions &network) {
     auto capture = open_screen_capture(fps, modifiers);
     AdaptiveSender feedback(socket, destination, options.bitrate, inter);
     const auto started = Clock::now(), until = started + std::chrono::seconds(seconds);
-    auto deadline = started;
     const auto period = std::chrono::nanoseconds(1000000000 / fps);
+    FrameClock clock(period, started);
     std::uint64_t frames = 0, packets = 0, timeouts = 0, repeats = 0, keys = 0, id = 0;
+    std::uint64_t aged = 0, age_us = 0, age_max_us = 0;
     auto last_sent = started;
     auto frame_started = started;
     auto transmit = [&](std::span<const std::byte> data, std::uint64_t timestamp) {
-        packets += send_frame(socket, destination, data, id, timestamp,
-                              h264 ? feedback.pacing(data.size(), period, deadline, frame_started)
-                                   : std::chrono::nanoseconds{});
+        packets +=
+            send_frame(socket, destination, data, id, timestamp,
+                       h264 ? feedback.pacing(data.size(), period, clock.due(), frame_started)
+                            : std::chrono::nanoseconds{});
         encoded_bytes += data.size();
         last_sent = Clock::now();
     };
@@ -72,13 +76,20 @@ int capture_main(int argc, char **argv, const larp::NetworkOptions &network) {
         return std::span<const std::byte>(compressed).first(size);
     };
     while (Clock::now() < until) {
-        feedback.wait_until(std::min(deadline, until));
+        feedback.wait_until(std::min(clock.due(), until));
         if (Clock::now() >= until)
             break;
         // A still screen produces no frames. Wake often enough to answer keyframe requests.
         const auto captured = capture->next(std::chrono::milliseconds(frames ? 20 : 100));
         frame_started = Clock::now();
         if (captured) {
+            // How old the picture already is. Ignore stamps from an unrelated clock.
+            if (const auto age = now_us() - captured->drawn_at_us;
+                captured->drawn_at_us && age < 1000000) {
+                ++aged;
+                age_us += age;
+                age_max_us = std::max(age_max_us, age);
+            }
             const auto source = std::visit(
                 [](const auto &pixels) { return Dimensions{pixels.width, pixels.height}; },
                 captured->pixels);
@@ -113,7 +124,8 @@ int capture_main(int argc, char **argv, const larp::NetworkOptions &network) {
                 transmit(std::span(frame).first(bytes), captured->received_at_us);
             }
             ++frames;
-            deadline = std::max(deadline + period, Clock::now());
+            clock.frame(Clock::time_point(std::chrono::microseconds(captured->received_at_us)),
+                        std::chrono::microseconds(captured->interval_us), Clock::now());
         } else {
             ++timeouts;
             // Reveals a lost last frame and lets a still picture sharpen.
@@ -130,6 +142,7 @@ int capture_main(int argc, char **argv, const larp::NetworkOptions &network) {
               << " Superseded: " << stats.superseded << " Malformed: " << stats.malformed
               << " Timeouts: " << timeouts << " Bytes: " << encoded_bytes
               << " Encode mean us: " << (frames ? encode_us / (frames + repeats) : 0)
+              << " Capture age mean us: " << (aged ? age_us / aged : 0) << " max us: " << age_max_us
               << " Repeated: " << repeats << " Keyframes: " << keys << '\n';
     if (socket.secured())
         std::cout << "Sessions: " << socket.generation()
