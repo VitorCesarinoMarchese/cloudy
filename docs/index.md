@@ -60,6 +60,7 @@ PipeWire checks were completed with an unlocked desktop.
 - [[sessions|Set up keys, encrypted streaming, and restart recovery]]
 - [[capture|Capture a Linux screen through PipeWire]]
 - [[streaming|Stream a screen at up to 1080p]]
+- [[vaapi|Encode on Intel and AMD GPUs]]
 - [[software-h264|Encode and decode software H.264]]
 - [[rendering|Present received video in a window]]
 - [[adaptive|Configure receiver feedback and adaptive bitrate]]

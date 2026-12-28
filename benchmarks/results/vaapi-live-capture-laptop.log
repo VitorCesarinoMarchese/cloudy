@@ -1,0 +1,10 @@
+Intel i5-1235U, Iris Xe, Hyprland 0.57.2, PipeWire 1.6.12, Release build, 2026-12-28.
+Live 1920x1080 monitor at 60 Hz with the preview window on the same screen, loopback.
+larp-host --h264 127.0.0.1 PORT 20 30 --codec vaapi --adaptive 8000
+larp-client --view-h264 127.0.0.1 PORT 65
+
+Preview: 1920x1080 from GPU memory
+Encoder: h264_vaapi
+Captured: 590 Packets: 9583 Superseded: 0 Malformed: 0 Timeouts: 0 Bytes: 10802924 Encode mean us: 5795 Repeated: 0 Keyframes: 1
+Host CPU over 20 s: 3.7% of one core, peak RSS 49 MiB
+Validated: 590 Corrupt: 0 Dropped: 0 Skipped: 0 Decode mean us: 2929 Presented: 590 Present mean us: 515 Present max us: 4091

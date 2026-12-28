@@ -57,6 +57,7 @@ Since [full-resolution streaming](streaming.md), `ScreenCapture::next` lends out
 PipeWire's own buffer until `release` or the following `next`, instead of
 converting into caller storage. The host releases it as soon as the frame is
 encoded. PipeWire negotiates two through four buffers and is asked for three.
+With [VAAPI encoding](vaapi.md), capture prefers DMA-BUFs over shared memory.
 The rest of this section describes the milestone-three interface; its format
 checks and buffer limits still apply.
 
