@@ -29,7 +29,7 @@ work is deferred.
 - [x] 7. Network telemetry and adaptive bitrate. [[adaptive|Adaptive streaming]]
 - [ ] 8. Windows capture abstraction. Unimplemented and deferred.
 - [ ] 9. Windows hardware encoding and decoding. Unimplemented and deferred.
-- [ ] 10. Windows rendering and Winsock transport. Unimplemented and deferred.
+- [ ] 10. Windows rendering and Winsock transport. Works in CI, not yet on a real display. [[windows|Windows guide]]
 - [ ] 11. Linux and Windows interoperability. Unimplemented and deferred.
 - [x] 12. Tailscale session security and network recovery. [[sessions|Authenticated sessions]]
 
