@@ -42,8 +42,10 @@ Milestone 7's software adaptive bitrate and receiver feedback pass local and
 two-machine Tailscale loss, delay, outage, and live-capture checks. See
 [the adaptive streaming guide](docs/adaptive.md).
 
-Windows milestones 8 through 11 remain unimplemented and are deferred until a
-Windows test machine is available. Milestone 12 keeps Tailscale for internet
+On Windows, transport, software H.264, sessions, and the receiver build and pass
+their tests in CI. Capture and hardware codecs are missing, and nothing has run on
+a real Windows desktop, so milestones 8 through 11 stay open. See
+[the Windows guide](docs/windows.md). Milestone 12 keeps Tailscale for internet
 transport and adds authenticated sessions and recovery. See
 [the session guide](docs/sessions.md). Direct NAT traversal and a separate relay
 are outside its current scope.
