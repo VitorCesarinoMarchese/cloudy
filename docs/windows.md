@@ -43,11 +43,16 @@ and codecs, and fails if handles or live heap allocations keep growing.
 The `dxgi-capture` test shows a small window in three known colors and finds each one
 in frames captured from the runner's desktop. That desktop is virtual and has no GPU.
 
+CI also streams between a native Windows build and a Linux build in WSL 2 on the same
+machine, in both directions (`tests/interop.py`). WSL 2 runs a real Linux kernel with
+its own network address. Synthetic bytes and adaptive 1280x720 H.264 pass, each in
+plaintext and encrypted.
+
 Not tested:
 
 - capture of a physical monitor or with a GPU driver, and its speed
 - the preview window on a real display; CI uses SDL's dummy display
-- streaming between a Windows and a Linux machine
+- streaming between two physical machines, one Windows and one Linux
 - desktop editions of Windows, and compilers other than MSYS2's Clang
 
 For these reasons milestones 8 through 11 stay unchecked.
