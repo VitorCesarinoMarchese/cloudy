@@ -42,7 +42,7 @@ int capture_main(int argc, char **argv, bool with_sound, const cloudy::NetworkOp
     std::uint64_t encode_us = 0, encoded_bytes = 0;
     // Asked first, so an unusable codec fails before the user picks a screen.
     const auto modifiers = importable_modifiers(options.backend);
-    std::cout << "Select a screen in the desktop portal.\n" << std::flush;
+    std::cout << capture_prompt() << '\n' << std::flush;
     auto capture = open_screen_capture(fps, modifiers);
     audience.start(); // Viewers may come much later than the choice of a screen.
 #ifdef CLOUDY_SOUND
