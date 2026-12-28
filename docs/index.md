@@ -17,14 +17,14 @@ optional encrypted sessions with process restart and network recovery.
 ## Milestone status
 
 Checked milestones have implementation and acceptance evidence for their
-documented Linux workloads. NVIDIA acceptance remains blocked, and Windows
+documented Linux workloads. NVIDIA codecs carry a documented driver leak, and Windows
 work is deferred.
 
 - [x] 1. Synthetic frame transport over UDP. [[measurements|Transfer measurements]]
 - [x] 2. Packet loss and stale-frame handling. [[milestone-two|Loss and recovery]]
 - [x] 3. Linux PipeWire screen capture. [[capture|Capture guide]]
 - [x] 4. Software H.264 encoding and decoding. [[software-h264|Software codec guide]]
-- [ ] 5. NVENC and NVDEC acceleration. Implemented, but blocked by driver leaks. [[nvidia-leak-investigation|Leak investigation]]
+- [x] 5. NVENC and NVDEC acceleration, with a known NVIDIA driver leak. [[nvidia-leak-investigation|Leak investigation]]
 - [x] 6. Low-latency Linux rendering. [[rendering|Rendering guide]]
 - [x] 7. Network telemetry and adaptive bitrate. [[adaptive|Adaptive streaming]]
 - [ ] 8. Windows capture abstraction. Unimplemented and deferred.
@@ -69,7 +69,7 @@ PipeWire checks were completed with an unlocked desktop.
 
 ## Remaining work
 
-Milestone 5 needs a driver and library combination that passes leak checks.
+Milestone 5 is closed with a known driver leak; recheck it on new NVIDIA drivers.
 The current NVIDIA 615.71.09 installation fails all five hardware sanitizer
 tests. A standalone CUDA initialization probe reproduces a 183-byte leak
 outside L.A.R.P.'s codec implementation. Driver profiles and sanitizer checks

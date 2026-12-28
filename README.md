@@ -10,7 +10,7 @@ Low-latency Adaptive Remote Protocol. Transports synthetic frames and PipeWire s
 - [x] Milestone 2: packet loss and stale-frame handling
 - [x] Milestone 3: Linux PipeWire screen capture
 - [x] Milestone 4: H.264 software encoding and decoding
-- [ ] Milestone 5: NVENC and NVDEC acceleration
+- [x] Milestone 5: NVENC and NVDEC acceleration, with a [known NVIDIA driver leak](docs/nvidia-leak-investigation.md)
 - [x] Milestone 6: low-latency Linux rendering
 - [x] Milestone 7: network telemetry and adaptive bitrate
 - [ ] Milestone 8: Windows capture abstraction
@@ -19,7 +19,11 @@ Low-latency Adaptive Remote Protocol. Transports synthetic frames and PipeWire s
 - [ ] Milestone 11: Linux and Windows interoperability
 - [x] Milestone 12: Tailscale session security and network recovery
 
-Milestone 5's NVIDIA backends are implemented and pass functional tests. Acceptance remains blocked by driver leaks reproduced outside L.A.R.P. See [the NVIDIA guide](docs/nvidia.md) for evidence and reproduction commands.
+Milestone 5's NVIDIA backends pass their functional tests on real hardware, but
+not under LeakSanitizer. NVIDIA's driver leaks 279 bytes when a process opens one
+encoder, and about 96 more each time it opens another. Small programs without
+L.A.R.P.'s codec code leak the same amounts, and driver 620.85.02 does not fix it.
+The milestone was closed with this exception documented, not suppressed. See [the NVIDIA guide](docs/nvidia.md) for evidence and reproduction commands.
 
 Milestone 6's live Linux preview passes local and two-machine Tailscale
 verification with the software codec. See
