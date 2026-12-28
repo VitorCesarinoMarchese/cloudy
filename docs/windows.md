@@ -1,8 +1,9 @@
 # Windows
 
 Screen capture, the synthetic host, the receiver with its preview window, software
-H.264, adaptive bitrate, and encrypted sessions build for Windows 10 or newer. GPU
-codecs do not exist there yet.
+H.264, adaptive bitrate, and encrypted sessions build for Windows 10 or newer.
+`--codec nvidia` builds too, but has never run on Windows with an NVIDIA GPU. There is
+no GPU codec for Intel and AMD on Windows.
 
 ## Build
 
@@ -53,6 +54,51 @@ Not tested:
 - capture of a physical monitor or with a GPU driver, and its speed
 - the preview window on a real display; CI uses SDL's dummy display
 - streaming between two physical machines, one Windows and one Linux
+- `--codec nvidia`; without a driver it stops with an error, as it should
 - desktop editions of Windows, and compilers other than MSYS2's Clang
 
 For these reasons milestones 8 through 11 stay unchecked.
+
+## Checklist for a real PC
+
+This needs a Windows PC with a monitor, and a Linux PC on the same network. Run it from
+the CLANG64 shell after the build above. `WINDOWS` and `LINUX` stand for their IPv4
+addresses. Windows asks once whether to let `cloudy-client` through the firewall; allow it
+on private networks. These streams are not encrypted, so use a network you trust.
+
+1. **Tests.** `ctest --test-dir build --output-on-failure`. `dxgi-capture` must pass, not
+   be skipped.
+2. **NVIDIA GPU, milestone 9.** All five tests must pass:
+
+   ```sh
+   cmake -S . -B build -DCLOUDY_TEST_NVIDIA=ON
+   cmake --build build
+   ctest --test-dir build -L nvidia --output-on-failure
+   ```
+
+3. **Capture, milestone 8.** Move windows during the stream and change the resolution
+   once. The picture must follow, and the client must report `Corrupt: 0`.
+
+   ```sh
+   ./build/cloudy-client --view-h264 127.0.0.1 5000 40 &
+   ./build/cloudy-host --h264 127.0.0.1 5000 30 60 --adaptive 8000
+   ```
+
+4. **Windows to Linux, milestones 10 and 11.** Start the client on Linux first:
+
+   ```sh
+   ./build-release/cloudy-client --view-h264 0.0.0.0 5000 40 # Linux
+   ./build/cloudy-host --h264 LINUX 5000 30 60 --adaptive 8000 # Windows
+   ```
+
+5. **Linux to Windows.** Start the client on Windows first:
+
+   ```sh
+   ./build/cloudy-client --view-h264 0.0.0.0 5000 40 # Windows
+   ./build-release/cloudy-host --h264 WINDOWS 5000 30 60 --adaptive 8000 # Linux
+   ```
+
+6. **NVIDIA streams.** Repeat steps 3 to 5 with `--codec nvidia` instead of
+   `--adaptive 8000` on the Windows host, and at the end of the Windows client command.
+
+Keep the last line that each program prints. Do not publish pictures of the screen.
