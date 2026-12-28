@@ -111,9 +111,8 @@ int main() {
             pixel(native, 10, 5, {20, 80, 190});
             // Limited-range BT.601 red, in both decoder layouts and with padded rows.
             const std::vector<std::uint8_t> luma(6 * 4, 82), blue(4 * 2, 90), red(4 * 2, 240);
-            std::vector<std::uint8_t> chroma;
-            for (int i = 0; i < 3 * 2; ++i)
-                chroma.insert(chroma.end(), {90, 240});
+            const std::vector<std::uint8_t> chroma{90, 240, 90, 240, 90, 240,
+                                                   90, 240, 90, 240, 90, 240};
             for (const auto &video : {larp::VideoFrame{4,
                                                        4,
                                                        larp::PlaneLayout::i420,

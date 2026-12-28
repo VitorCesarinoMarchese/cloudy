@@ -10,6 +10,11 @@ void check(bool success) {
     if (!success)
         throw std::runtime_error(std::string("SDL: ") + SDL_GetError());
 }
+// BT601_LIMITED with the BT.709 primaries that sRGB screens use, as SDL's own JPEG
+// constant has. SDL 3.2 cannot convert YUV with BT.601 primaries and draws black.
+constexpr auto screen_colorspace = SDL_DEFINE_COLORSPACE(
+    SDL_COLOR_TYPE_YCBCR, SDL_COLOR_RANGE_LIMITED, SDL_CHROMA_LOCATION_LEFT,
+    SDL_COLOR_PRIMARIES_BT709, SDL_TRANSFER_CHARACTERISTICS_BT601, SDL_MATRIX_COEFFICIENTS_BT601);
 struct Video {
     Video() {
         check(SDL_InitSubSystem(SDL_INIT_VIDEO));
@@ -63,7 +68,7 @@ struct VideoWindow::Impl {
         SDL_SetNumberProperty(properties, SDL_PROP_TEXTURE_CREATE_HEIGHT_NUMBER, height);
         if (wanted != SDL_PIXELFORMAT_RGB24)
             SDL_SetNumberProperty(properties, SDL_PROP_TEXTURE_CREATE_COLORSPACE_NUMBER,
-                                  SDL_COLORSPACE_BT601_LIMITED);
+                                  screen_colorspace);
         frame.reset(SDL_CreateTextureWithProperties(renderer.get(), properties));
         SDL_DestroyProperties(properties);
         check(frame != nullptr);

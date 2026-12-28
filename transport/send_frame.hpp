@@ -8,10 +8,9 @@
 #include <thread>
 namespace larp {
 template <class Socket>
-inline std::uint32_t send_frame(Socket &socket, const Endpoint &destination,
-                                std::span<const std::byte> frame, std::uint64_t id,
-                                std::uint64_t timestamp,
-                                std::chrono::nanoseconds pacing_window = {}) {
+inline std::uint32_t
+send_frame(Socket &socket, const Endpoint &destination, std::span<const std::byte> frame,
+           std::uint64_t id, std::uint64_t timestamp, std::chrono::nanoseconds pacing_window = {}) {
     if (frame.empty() || frame.size() > max_frame_size || pacing_window.count() < 0)
         throw std::invalid_argument("invalid transport frame size");
     std::array<std::byte, datagram_size> wire{};
@@ -21,15 +20,18 @@ inline std::uint32_t send_frame(Socket &socket, const Endpoint &destination,
     // costs one wakeup per packet. Pace closer spacing as small bursts instead.
     const auto spacing = pacing_window / count;
     const std::chrono::nanoseconds tick = std::chrono::milliseconds(1);
-    const auto burst = spacing.count() ? static_cast<std::uint32_t>(
-                                             (tick.count() + spacing.count() - 1) / spacing.count())
-                                       : count;
+    const auto burst =
+        spacing.count()
+            ? static_cast<std::uint32_t>((tick.count() + spacing.count() - 1) / spacing.count())
+            : count;
     const auto interval = spacing * burst;
     auto next = Clock::now() + interval;
     for (std::uint32_t index = 0; index < count; ++index) {
         if (index && index % burst == 0) {
             std::this_thread::sleep_until(next);
-            next = Clock::now() + interval;
+            // Keep to the schedule so that late wakeups do not add up, but never send
+            // more than one burst early to catch up after a long stall.
+            next = std::max(next + interval, Clock::now());
         }
         const auto offset = std::size_t(index) * payload_capacity;
         const auto length = static_cast<std::uint32_t>(
