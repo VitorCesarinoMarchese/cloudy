@@ -148,3 +148,7 @@ leak of their own, within what LeakSanitizer can detect.
 All 5 hardware tests pass in Release, and all 26 other tests pass in both
 builds. The 5 hardware tests still fail under LeakSanitizer, and no suppression
 was added. See the [log](../benchmarks/results/nvidia-recheck-2026-12-28.log).
+
+After this recheck, milestone 5 was closed with the driver leak as a known
+exception. Statements above that it is incomplete or blocked describe earlier
+dates.

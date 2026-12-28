@@ -32,7 +32,7 @@ These notes explain the files in `../..` as inspected on 2026-10-03. The committ
 | 2. Loss and stale-frame handling     | Complete                                                                   |
 | 3. PipeWire capture                  | Complete                                                                   |
 | 4. Software H.264                    | Complete                                                                   |
-| 5. NVIDIA encode and decode          | Functional, acceptance blocked by driver leaks                             |
+| 5. NVIDIA encode and decode          | Functional, with a known driver leak documented                             |
 | 6. Linux live rendering              | Complete, including two-machine Tailscale rendering acceptance |
 | 7. Feedback and adaptive bitrate     | Complete, including loss, outage, adaptive, and live-capture acceptance               |
 | 8–11. Windows capture, codec, rendering, and interoperability | Unimplemented and deferred; no Windows test machine available |

@@ -2,7 +2,7 @@
 
 Milestone 6 adds a resizable window for received raw RGB and H.264 video.
 Local and two-machine Tailscale verification are complete with the software
-codec. Milestone 5's NVIDIA leak blocker remains separate.
+codec. Milestone 5's NVIDIA driver leak is a separate matter.
 
 ## Run a preview
 

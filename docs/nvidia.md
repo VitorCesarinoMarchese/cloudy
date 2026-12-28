@@ -1,6 +1,6 @@
 # NVIDIA H.264 backends
 
-Milestone 5 implements NVENC encoding and NVDEC decoding. Functional tests and Tailscale transfers pass, including a captured desktop preview. Acceptance remains blocked by NVIDIA driver leaks reproduced outside L.A.R.P. The README checklist stays unchecked to preserve the project's no-leaks requirement.
+Milestone 5 implements NVENC encoding and NVDEC decoding. Functional tests and Tailscale transfers pass, including a captured desktop preview. The NVIDIA driver leaks small, fixed amounts of memory per process and per encoder session, also outside L.A.R.P. On 2026-12-28 the milestone was closed with that leak as a documented exception to the project's no-leaks requirement. Nothing is suppressed: the hardware tests still fail under LeakSanitizer. Earlier sections below were written while the milestone was open.
 
 ## Build and select a codec
 
