@@ -1,5 +1,7 @@
 // Encodes pictures straight from GPU buffers, as screen capture delivers them.
 #include "codec/h264.hpp"
+#include <algorithm>
+#include <cmath>
 #include <cstdlib>
 #include <fcntl.h>
 #include <gbm.h>
@@ -64,9 +66,46 @@ void expect(const std::vector<std::byte> &rgb, std::uint32_t picture_width,
         }
     }
 }
+// Text-like stripes that scroll, which need many bits at first and few later.
+std::uint8_t text(std::uint32_t x, std::uint32_t y) {
+    const bool ink = ((x / 3) * 7 + (y / 4) * 13 + ((x / 11) ^ (y / 17))) % 5 == 0;
+    return ink && (y / 20) % 2 ? 30 : static_cast<std::uint8_t>(235 - x / 64 % 3 * 20);
+}
+// Small buffers once made the rate control blur a stream for good.
+void stays_sharp(unsigned fps, std::uint32_t bitrate, double least_psnr) {
+    using namespace larp;
+    H264Encoder encoder(width, height, fps, CodecBackend::vaapi, bitrate, FrameCoding::inter);
+    H264Decoder decoder;
+    std::vector<std::byte> source(std::size_t(width) * height * 4), encoded(h264_capacity),
+        rgb(std::size_t(width) * height * 3);
+    std::uint32_t offset = 0;
+    for (unsigned frame = 0; frame < fps * 2; ++frame) {
+        offset = frame % 4 * 8;
+        for (std::uint32_t y = 0; y < height; ++y)
+            for (std::uint32_t x = 0; x < width; ++x)
+                std::fill_n(source.data() + (std::size_t(y) * width + x) * 4, 4,
+                            std::byte(text(x + offset, y)));
+        const auto bytes = encoder.encode(
+            PackedPixels{source, width, height, width * 4, PixelOrder::bgrx}, encoded);
+        CHECK(decoder.decode(std::span(encoded).first(bytes), rgb));
+    }
+    double error = 0;
+    for (std::uint32_t y = 0; y < height; ++y)
+        for (std::uint32_t x = 0; x < width; ++x) {
+            const auto difference =
+                std::to_integer<int>(rgb[(std::size_t(y) * width + x) * 3 + 1]) -
+                text(x + offset, y);
+            error += difference * difference;
+        }
+    const auto psnr = 10 * std::log10(255.0 * 255 * width * height / error);
+    std::cout << fps << " FPS at " << bitrate / 1000 << " kbps: " << psnr << " dB\n";
+    CHECK(psnr >= least_psnr);
+}
 } // namespace
 int main() {
     using namespace larp;
+    stays_sharp(60, 8000000, 33);
+    stays_sharp(30, 2000000, 26);
     const Descriptor card{open("/dev/dri/renderD128", O_RDWR | O_CLOEXEC)};
     CHECK(card.fd >= 0);
     const std::unique_ptr<gbm_device, DeviceDelete> device(gbm_create_device(card.fd));

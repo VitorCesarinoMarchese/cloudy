@@ -1,0 +1,40 @@
+Before (4a2cd36 and e14ee9e)
+Source 60 FPS, stream 60 FPS, 8 s, host options: --adaptive 8000
+Source frames: 480  Lost for lack of a buffer: 0
+Streamed: 59.9 FPS  Decoded: 479/479  Corrupt: 0
+Frame age when encoding starts: mean 2.2 ms, max 2.6 ms  Encode mean: 3.9 ms
+
+Before (4a2cd36 and e14ee9e)
+Source 60 FPS, stream 60 FPS, 8 s, host options: --codec vaapi --adaptive 8000
+Source frames: 480  Lost for lack of a buffer: 0
+Streamed: 59.8 FPS  Decoded: 478/478  Corrupt: 0
+Frame age when encoding starts: mean 8.5 ms, max 8.9 ms  Encode mean: 6.6 ms
+GPU engine load: render 8.3%, video 6.9%, video-enhance 5.9%
+
+Before (4a2cd36 and e14ee9e)
+Source 60 FPS, stream 30 FPS, 8 s, host options: --codec vaapi --adaptive 8000
+Source frames: 480  Lost for lack of a buffer: 0
+Streamed: 30.0 FPS  Decoded: 240/240  Corrupt: 0
+Frame age when encoding starts: mean 12.1 ms, max 12.5 ms  Encode mean: 6.8 ms
+GPU engine load: render 4.4%, video 3.6%, video-enhance 2.9%
+
+After
+Source 60 FPS, stream 60 FPS, 8 s, host options: --adaptive 8000
+Source frames: 480  Lost for lack of a buffer: 0
+Streamed: 59.9 FPS  Decoded: 479/479  Corrupt: 0
+Frame age when encoding starts: mean 1.3 ms, max 1.8 ms  Encode mean: 3.9 ms
+
+After
+Source 60 FPS, stream 60 FPS, 8 s, host options: --codec vaapi --adaptive 8000
+Source frames: 479  Lost for lack of a buffer: 0
+Streamed: 59.8 FPS  Decoded: 478/478  Corrupt: 0
+Frame age when encoding starts: mean 1.6 ms, max 10.3 ms  Encode mean: 7.0 ms
+GPU engine load: video 17.1%, video-enhance 5.6%
+
+After
+Source 60 FPS, stream 30 FPS, 8 s, host options: --codec vaapi --adaptive 8000
+Source frames: 480  Lost for lack of a buffer: 0
+Streamed: 30.0 FPS  Decoded: 240/240  Corrupt: 0
+Frame age when encoding starts: mean 1.6 ms, max 10.2 ms  Encode mean: 7.0 ms
+GPU engine load: video 8.5%, video-enhance 2.8%
+

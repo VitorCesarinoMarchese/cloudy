@@ -166,7 +166,8 @@ struct H264Encoder::Impl {
     CodecBackend backend;
     FrameCoding coding;
     std::int64_t pts = 0;
-    bool force_key = false, low_power = false;
+    // Intel's low-power entry point leaves the 3D engine to the desktop and games.
+    bool force_key = false, low_power = true;
     std::vector<std::byte> padded;
 #ifdef LARP_VAAPI
     std::unique_ptr<VaapiConverter> converter;
@@ -260,8 +261,8 @@ struct H264Encoder::Impl {
             check(av_opt_set_int(ctx->priv_data, "forced-idr", 1, 0));
         }
         const auto opened = avcodec_open2(ctx.get(), codec, nullptr);
-        if (opened < 0 && backend == CodecBackend::vaapi && !low_power) {
-            low_power = true; // Some Intel GPUs encode only through this entry point.
+        if (opened < 0 && backend == CodecBackend::vaapi && low_power) {
+            low_power = false; // Other GPUs have only the normal entry point.
             open(bitrate);
             return;
         }
@@ -273,9 +274,12 @@ struct H264Encoder::Impl {
         ctx->rc_buffer_size = buffer_size(bitrate);
     }
     // One frame of buffering keeps intra frames equal. Dependent coding needs
-    // room for a keyframe that is several times larger than the average.
+    // room for a keyframe that is several times larger than the average. That
+    // keyframe is no smaller at high frame rates, so four frames count as at
+    // least 133 ms; less makes VAAPI blur the picture and never recover.
     int buffer_size(std::uint32_t bitrate) const {
-        return static_cast<int>(bitrate / fps * (coding == FrameCoding::intra ? 1 : 4));
+        return static_cast<int>(coding == FrameCoding::intra ? bitrate / fps
+                                                             : bitrate / std::min(fps, 30U) * 4);
     }
     void load(const std::byte *data, std::uint32_t w, std::uint32_t h, std::uint32_t stride,
               AVPixelFormat format) {

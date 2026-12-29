@@ -10,6 +10,8 @@ namespace larp {
 struct CapturedFrame {
     std::variant<PackedPixels, DmaBufPixels> pixels;
     std::uint64_t received_at_us;
+    std::uint64_t drawn_at_us = 0; // Compositor's own time stamp, or 0 without one.
+    std::uint64_t interval_us = 0; // Usual gap between source frames, or 0 if unknown.
 };
 struct CaptureStats {
     std::uint64_t received = 0, superseded = 0, malformed = 0;
