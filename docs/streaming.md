@@ -155,4 +155,13 @@ to 8,000 kbps. The receiver showed 1,353 of 1,354 frames, and 42 lost packets we
 recovered by resending. See the [log](../benchmarks/results/two-machine-1080p-live.log).
 The link was good in that run; heavy loss was only tested in simulation.
 
-Not tested yet: a two-machine stream of a real screen at 60 FPS or with a GPU codec.
+A later 60 FPS run used NVENC at fixed quality, over the same kind of link. The receiver showed
+2,372 of 2,653 frames. 1,117 lost packets were recovered, but 138 frames were lost. The
+stream averaged 16 Mbps with peaks of 48, and it paused briefly on fast workspace switches.
+Video playback looked smooth.
+
+The same setup with `--adaptive 4000` ran for 60 seconds, including fast workspace switches.
+The receiver showed 2,005 frames and lost 1; 26 lost packets were recovered. The target
+rose to 8,000 kbps and the stream averaged about 3 Mbps. It ran at about 60 FPS while the
+screen was changing, and at 2 to 5 FPS once it was still. The link lost only 0.03% of
+packets in this run, so part of the improvement may come from the link.

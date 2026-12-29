@@ -154,6 +154,26 @@ Packet packet() {
         throw std::bad_alloc();
     return result;
 }
+// Kept until the program ends. Without it, every new NVENC encoder connects to the GPU
+// again, which pauses a stream for about 200 ms whenever its size changes.
+AVBufferRef *nvidia_device() {
+    struct Device {
+        AVBufferRef *reference = nullptr;
+        Device() {
+            check(av_hwdevice_ctx_create(&reference, AV_HWDEVICE_TYPE_CUDA, nullptr, nullptr, 0));
+        }
+        Device(const Device &) = delete;
+        Device &operator=(const Device &) = delete;
+        ~Device() {
+            av_buffer_unref(&reference);
+        }
+    };
+    static const Device device;
+    auto *result = av_buffer_ref(device.reference);
+    if (!result)
+        throw std::bad_alloc();
+    return result;
+}
 } // namespace
 struct H264Encoder::Impl {
     Context ctx;
@@ -178,10 +198,8 @@ struct H264Encoder::Impl {
         if (!dimensions(w, h) || fps < 1 || fps > 60)
             throw std::invalid_argument(
                 "H.264 requires 2x2 through 1920x1080 pixels and 1..60 FPS");
-        if (bitrate &&
-            (backend == CodecBackend::nvidia || bitrate < min_bitrate || bitrate > max_bitrate))
-            throw std::invalid_argument(
-                "adaptive bitrate requires software or VAAPI encoding at 128..8000 kbps");
+        if (bitrate && (bitrate < min_bitrate || bitrate > max_bitrate))
+            throw std::invalid_argument("adaptive bitrate must be 128..8000 kbps");
 #ifdef LARP_VAAPI
         if (backend == CodecBackend::vaapi)
             converter = std::make_unique<VaapiConverter>(w & ~1U, h & ~1U);
@@ -215,11 +233,17 @@ struct H264Encoder::Impl {
         ctx->color_range = AVCOL_RANGE_MPEG;
         ctx->colorspace = AVCOL_SPC_BT470BG;
         if (backend == CodecBackend::nvidia) {
+            ctx->hw_device_ctx = nvidia_device();
             check(av_opt_set(ctx->priv_data, "preset", "p1", 0));
             check(av_opt_set(ctx->priv_data, "tune", "ull", 0));
             check(av_opt_set(ctx->priv_data, "profile", "baseline", 0));
-            check(av_opt_set(ctx->priv_data, "rc", "constqp", 0));
-            check(av_opt_set_int(ctx->priv_data, "qp", 23, 0));
+            if (bitrate) {
+                check(av_opt_set(ctx->priv_data, "rc", "vbr", 0));
+                limit(bitrate);
+            } else {
+                check(av_opt_set(ctx->priv_data, "rc", "constqp", 0));
+                check(av_opt_set_int(ctx->priv_data, "qp", 23, 0));
+            }
             check(av_opt_set_int(ctx->priv_data, "surfaces", 2, 0));
             check(av_opt_set_int(ctx->priv_data, "delay", 0, 0));
             check(av_opt_set_int(ctx->priv_data, "zerolatency", 1, 0));
@@ -337,19 +361,21 @@ H264Encoder::H264Encoder(std::uint32_t w, std::uint32_t h, unsigned fps, CodecBa
 H264Encoder::~H264Encoder() = default;
 void H264Encoder::set_bitrate(std::uint32_t bitrate) {
     auto &s = *impl_;
-    if (s.backend == CodecBackend::nvidia || !s.ctx->rc_max_rate || bitrate < min_bitrate ||
-        bitrate > max_bitrate)
+    if (!s.ctx->rc_max_rate || bitrate < min_bitrate || bitrate > max_bitrate)
         throw std::invalid_argument("bitrate changes require an adaptive encoder");
     if (s.backend == CodecBackend::software) {
         s.limit(bitrate);
         return;
     }
-    // FFmpeg fixes the VAAPI rate when the encoder opens, and reopening costs a
-    // keyframe. Follow every reduction, but let small increases add up first.
+    // FFmpeg fixes the VAAPI rate when the encoder opens, and restarts NVENC to change its
+    // rate. Both cost a keyframe. Follow every reduction, but let small increases add up.
     const auto current = s.ctx->rc_max_rate;
     if (bitrate < current ||
         (bitrate > current && (bitrate >= current + current / 4 || bitrate == max_bitrate))) {
-        s.open(bitrate);
+        if (s.backend == CodecBackend::nvidia)
+            s.limit(bitrate); // Applied before the next picture.
+        else
+            s.open(bitrate);
         s.force_key = true;
     }
 }
