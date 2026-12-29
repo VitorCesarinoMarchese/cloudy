@@ -29,24 +29,18 @@ impl Stage {
     pub fn text(self) -> (&'static str, &'static str) {
         match self {
             Self::Preparing => ("Getting ready…", "This takes a few seconds."),
-            Self::ChoosingScreen => ("Choose a screen", "Your desktop is asking what to share."),
+            Self::ChoosingScreen => ("Choose a screen", "Your desktop is asking."),
             Self::WaitingForFriend => (
                 "Waiting for your friend",
                 "Send them the code. They can join any time.",
             ),
-            Self::Sharing => (
-                "Your friend is watching",
-                "They see everything on the screen you chose.",
-            ),
+            Self::Sharing => ("Your friend is watching", "They see everything on that screen."),
             Self::Connecting => (
                 "Connecting…",
-                "Your friend has to be sharing, and you need access to their PC on Tailscale.",
+                "Is your friend sharing? Do you have their PC on Tailscale?",
             ),
             Self::Watching => ("Watching", "The video is in its own window."),
-            Self::Paused => (
-                "Waiting for your friend",
-                "The video stopped. It continues by itself.",
-            ),
+            Self::Paused => ("Waiting for your friend", "The video resumes by itself."),
         }
     }
 
