@@ -12,7 +12,7 @@ Compression reduces the bytes sent for each preview. It also introduces media de
 
 ## An independently decodable picture
 
-The fixed-quality software encoder uses FFmpeg's `libx264` wrapper with YUV420P, CRF 23, `ultrafast`, `zerolatency`, one thread, no B-frames, and a GOP of one. GOP means group of pictures. Here every picture is an IDR picture, which resets reference dependencies.
+The fixed-quality software encoder uses FFmpeg's `libx264` wrapper with YUV420P, CRF 23, `ultrafast`, `zerolatency`, no B-frames, and a GOP of one. GOP means group of pictures. Here every picture is an IDR picture, which resets reference dependencies. Larger pictures are split into up to four slices, one per encoder thread.
 
 Every access unit includes its own SPS and PPS parameter sets. SPS describes sequence properties such as dimensions. PPS describes picture coding parameters. An IDR picture without those headers would not be enough for a receiver joining fresh.
 

@@ -1,0 +1,28 @@
+Before (main at 7932ce3)
+1920x1080 at 30 FPS, 450 frames after 8 s warmup, host options: --adaptive 8000
+Until first packet:    p50   8.50 ms   p95   9.08 ms   max  15.54 ms
+First to last packet:  p50   7.72 ms   p95   8.21 ms   max   8.33 ms
+Total:                 p50  16.25 ms   p95  17.05 ms   max  23.10 ms
+Decoded: 450/450  Corrupt: 0  Decode mean: 1606 us  Encode mean: 8421 us
+
+Before (main at 7932ce3)
+1920x1080 at 30 FPS, 450 frames after 8 s warmup, host options: --adaptive 8000 --codec vaapi
+Until first packet:    p50   9.44 ms   p95  10.52 ms   max  13.14 ms
+First to last packet:  p50   7.76 ms   p95  36.63 ms   max  40.26 ms
+Total:                 p50  17.58 ms   p95  45.99 ms   max  49.81 ms
+Decoded: 450/450  Corrupt: 0  Decode mean: 5663 us  Encode mean: 9642 us
+
+After
+1920x1080 at 30 FPS, 450 frames after 8 s warmup, host options: --adaptive 8000
+Until first packet:    p50   5.17 ms   p95   5.87 ms   max   6.01 ms
+First to last packet:  p50   0.24 ms   p95   1.10 ms   max   1.26 ms
+Total:                 p50   5.44 ms   p95   6.33 ms   max   7.27 ms
+Decoded: 450/450  Corrupt: 0  Decode mean: 1623 us  Encode mean: 5066 us
+
+After
+1920x1080 at 30 FPS, 450 frames after 8 s warmup, host options: --adaptive 8000 --codec vaapi
+Until first packet:    p50   9.40 ms   p95  10.85 ms   max  12.01 ms
+First to last packet:  p50   0.22 ms   p95   2.15 ms   max   2.32 ms
+Total:                 p50  10.26 ms   p95  11.70 ms   max  13.54 ms
+Decoded: 450/450  Corrupt: 0  Decode mean: 5048 us  Encode mean: 9620 us
+
