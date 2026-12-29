@@ -4,6 +4,9 @@
 #ifdef LARP_VAAPI
 #include "codec/vaapi.hpp"
 #endif
+#ifdef LARP_NVIDIA_IMPORT
+#include "codec/nvidia.hpp"
+#endif
 extern "C" {
 #include <libavcodec/avcodec.h>
 #include <libavutil/hwcontext.h>
@@ -192,8 +195,11 @@ struct H264Encoder::Impl {
 #ifdef LARP_VAAPI
     std::unique_ptr<VaapiConverter> converter;
 #endif
+#ifdef LARP_NVIDIA_IMPORT
+    std::unique_ptr<NvidiaConverter> importer; // Only for pictures in GPU buffers.
+#endif
     Impl(std::uint32_t w, std::uint32_t h, unsigned rate, CodecBackend selected,
-         std::uint32_t bitrate, FrameCoding frames)
+         std::uint32_t bitrate, FrameCoding frames, [[maybe_unused]] bool gpu_buffers)
         : width(w), height(h), fps(rate), backend(selected), coding(frames) {
         if (!dimensions(w, h) || fps < 1 || fps > 60)
             throw std::invalid_argument(
@@ -206,6 +212,19 @@ struct H264Encoder::Impl {
 #else
         if (backend == CodecBackend::vaapi)
             throw std::runtime_error("this build does not include VAAPI");
+#endif
+#ifdef LARP_NVIDIA_IMPORT
+        if (backend == CodecBackend::nvidia && gpu_buffers) {
+            struct Reference {
+                AVBufferRef *device = nvidia_device();
+                ~Reference() {
+                    av_buffer_unref(&device);
+                }
+            } const reference;
+            importer = std::make_unique<NvidiaConverter>(reference.device, w & ~1U, h & ~1U);
+            open(bitrate);
+            return; // The importer supplies pictures.
+        }
 #endif
         open(bitrate);
         if (backend == CodecBackend::vaapi)
@@ -234,6 +253,14 @@ struct H264Encoder::Impl {
         ctx->colorspace = AVCOL_SPC_BT470BG;
         if (backend == CodecBackend::nvidia) {
             ctx->hw_device_ctx = nvidia_device();
+#ifdef LARP_NVIDIA_IMPORT
+            if (importer) {
+                ctx->pix_fmt = AV_PIX_FMT_CUDA;
+                ctx->hw_frames_ctx = av_buffer_ref(importer->frames());
+                if (!ctx->hw_frames_ctx)
+                    throw std::bad_alloc();
+            }
+#endif
             check(av_opt_set(ctx->priv_data, "preset", "p1", 0));
             check(av_opt_set(ctx->priv_data, "tune", "ull", 0));
             check(av_opt_set(ctx->priv_data, "profile", "baseline", 0));
@@ -310,6 +337,8 @@ struct H264Encoder::Impl {
     }
     void load(const std::byte *data, std::uint32_t w, std::uint32_t h, std::uint32_t stride,
               AVPixelFormat format) {
+        if (ctx->hw_frames_ctx)
+            throw std::logic_error("this encoder was opened for GPU buffers");
         check(av_frame_make_writable(input.get()));
         const auto wide = static_cast<int>(w), high = static_cast<int>(h);
         auto &from = *source;
@@ -356,8 +385,8 @@ struct H264Encoder::Impl {
     std::size_t submit(std::span<std::byte> output, bool key);
 };
 H264Encoder::H264Encoder(std::uint32_t w, std::uint32_t h, unsigned fps, CodecBackend backend,
-                         std::uint32_t bitrate, FrameCoding coding)
-    : impl_(std::make_unique<Impl>(w, h, fps, backend, bitrate, coding)) {}
+                         std::uint32_t bitrate, FrameCoding coding, bool gpu_buffers)
+    : impl_(std::make_unique<Impl>(w, h, fps, backend, bitrate, coding, gpu_buffers)) {}
 H264Encoder::~H264Encoder() = default;
 void H264Encoder::set_bitrate(std::uint32_t bitrate) {
     auto &s = *impl_;
@@ -424,7 +453,13 @@ std::size_t H264Encoder::encode([[maybe_unused]] const DmaBufPixels &source,
         return impl_->submit(output, key);
     }
 #endif
-    throw std::logic_error("GPU buffers require the VAAPI encoder");
+#ifdef LARP_NVIDIA_IMPORT
+    if (impl_->importer) {
+        impl_->importer->convert(source, impl_->input.get());
+        return impl_->submit(output, key);
+    }
+#endif
+    throw std::logic_error("this encoder was not opened for GPU buffers");
 }
 std::size_t H264Encoder::repeat(std::span<std::byte> output, bool key) {
     if (!impl_->pts)
@@ -467,6 +502,14 @@ std::vector<std::uint64_t> importable_modifiers([[maybe_unused]] CodecBackend ba
 #else
     if (backend == CodecBackend::vaapi)
         throw std::runtime_error("this build does not include VAAPI");
+#endif
+#ifdef LARP_NVIDIA_IMPORT
+    if (backend == CodecBackend::nvidia) {
+        auto *device = nvidia_device();
+        auto result = nvidia_import_modifiers(device);
+        av_buffer_unref(&device);
+        return result;
+    }
 #endif
     return {};
 }

@@ -20,9 +20,10 @@ struct DecodedSize {
 enum class FrameCoding { intra, inter };
 class H264Encoder {
   public:
+    // An NVIDIA encoder takes either GPU buffers or other pixels, never both.
     H264Encoder(std::uint32_t width, std::uint32_t height, unsigned fps,
                 CodecBackend backend = CodecBackend::software, std::uint32_t bitrate = 0,
-                FrameCoding coding = FrameCoding::intra);
+                FrameCoding coding = FrameCoding::intra, bool gpu_buffers = false);
     ~H264Encoder();
     void set_bitrate(std::uint32_t bitrate);
     std::string_view name() const;
@@ -31,7 +32,7 @@ class H264Encoder {
                        bool key = false);
     // 32-bit pixels of any size, scaled to the constructor's size.
     std::size_t encode(const PackedPixels &source, std::span<std::byte> output, bool key = false);
-    // Pixels already in GPU memory. Requires the VAAPI backend.
+    // Pixels already in GPU memory. Requires VAAPI, or NVIDIA opened with gpu_buffers.
     std::size_t encode(const DmaBufPixels &source, std::span<std::byte> output, bool key = false);
     // Encodes the previous picture again, for recovery while the screen is still.
     std::size_t repeat(std::span<std::byte> output, bool key = false);

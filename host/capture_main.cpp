@@ -36,6 +36,7 @@ int capture_main(int argc, char **argv, const larp::NetworkOptions &network) {
     std::vector<std::byte> compressed(h264 ? h264_capacity : 0);
     std::unique_ptr<H264Encoder> encoder;
     Dimensions encoder_size{};
+    bool encoder_on_gpu = false;
     StreamSize stream_size;
     std::uint64_t encode_us = 0, encoded_bytes = 0;
     // Asked first, so an unusable codec fails before the user picks a screen.
@@ -115,13 +116,15 @@ int capture_main(int argc, char **argv, const larp::NetworkOptions &network) {
                           << std::flush;
             if (h264) {
                 fitted = stream_size.fit(fitted, feedback.bitrate());
-                if (!encoder || encoder_size != fitted) {
+                const bool on_gpu = std::holds_alternative<DmaBufPixels>(captured->pixels);
+                if (!encoder || encoder_size != fitted || encoder_on_gpu != on_gpu) {
                     // NVIDIA's driver 620.85.02 crashes if a new encoder opens before this closes.
                     encoder.reset();
                     encoder = std::make_unique<H264Encoder>(fitted.width, fitted.height, fps,
                                                             options.backend, feedback.bitrate(),
-                                                            options.coding);
+                                                            options.coding, on_gpu);
                     encoder_size = fitted;
+                    encoder_on_gpu = on_gpu;
                     std::cout << "Encoder: " << encoder->name() << ' ' << fitted.width << 'x'
                               << fitted.height << '\n'
                               << std::flush;
