@@ -55,7 +55,7 @@ protocol, recovery, and acceptance evidence in reading order.
 
 ## Build and test
 
-Use a C++23 compiler and CMake 3.25 or newer. Python 3 enables the subprocess integration tests and RSS benchmarks. All builds require libsodium 1.0.18 or newer and the FFmpeg `libavcodec`, `libavutil`, and `libswscale` development libraries. Software encoding requires FFmpeg with `libx264`. Capture-enabled builds also require the PipeWire and GIO Unix development libraries. On Linux, VAAPI encoding requires libva and libdrm; `-DLARP_VAAPI=OFF` omits it. Use `-DLARP_CAPTURE=OFF` to build the transport, software codec, and receiver without desktop capture.
+Use a C++23 compiler and CMake 3.25 or newer. Python 3 enables the subprocess integration tests and RSS benchmarks. All builds require libsodium 1.0.18 or newer and the FFmpeg `libavcodec`, `libavutil`, and `libswscale` development libraries. Software encoding requires FFmpeg with `libx264`. Capture-enabled builds also require the PipeWire and GIO Unix development libraries. On Linux, VAAPI encoding requires libva and libdrm; `-DLARP_VAAPI=OFF` omits it. Encoding the screen on an NVIDIA GPU without copying it through the CPU requires EGL, OpenGL ES, and libdrm; `-DLARP_NVIDIA_IMPORT=OFF` omits it. Use `-DLARP_CAPTURE=OFF` to build the transport, software codec, and receiver without desktop capture.
 
 Live preview builds require SDL3 3.2 or newer. Use `-DLARP_RENDER=OFF` to omit
 SDL3 and the window. Live windows use Wayland or X11; snapshot modes remain

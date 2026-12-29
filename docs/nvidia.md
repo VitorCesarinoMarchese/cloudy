@@ -44,9 +44,39 @@ NVENC uses `h264_nvenc`, preset `p1`, tuning `ull`, baseline profile, constant Q
 
 NVDEC uses the native FFmpeg H.264 parser and CUDA hardware acceleration. A per-instance format callback accepts only CUDA output with NV12 software storage. It checks coded dimensions before initializing an eight-surface frame pool. Streams requiring a larger pool or another pixel format are rejected. Device and pool references belong to the RAII codec context. The callback follows FFmpeg's [hardware decoding API](https://github.com/FFmpeg/FFmpeg/blob/master/doc/examples/hw_decode.c).
 
-Capture still produces a CPU RGB preview of at most 320 by 180 pixels. NVENC therefore includes an upload. NVDEC downloads into one reusable NV12 frame for RGB conversion and snapshot output. There is no GPU rendering or zero-copy path yet. Transfer costs are included in the processing measurements. Hardware-supported minimum dimensions remain driver-dependent; 320 by 180 and 318 by 178 are tested.
+NVDEC downloads into one reusable NV12 frame for RGB conversion and snapshot output. Transfer costs are included in the processing measurements. Hardware-supported minimum dimensions remain driver-dependent; 320 by 180 and 318 by 178 are tested.
 
 The client resets decoder state after a rejected compressed frame. `avcodec_flush_buffers` alone did not recover reliably after an unsupported H.264 pixel format. The reset replaces the codec context while retaining its CUDA device reference, then accepts the next independent frame. There is no retry queue or software substitution.
+
+## Encoding the screen without the CPU
+
+`larp-host --h264 ... --codec nvidia` keeps a captured picture in GPU memory. Before, the
+compositor copied each one to normal memory, and LARP converted it there and uploaded it.
+
+1. `nvidia_import_modifiers` lists the buffer layouts that this GPU can import. PipeWire
+   offers them to the compositor, which picks one.
+2. `NvidiaConverter` imports the DMA-BUF through EGL. OpenGL ES draws it into a texture, which
+   also crops and scales it.
+3. CUDA copies that texture into a frame from FFmpeg's pool, and NVENC converts its colors.
+
+CUDA cannot import such a buffer itself, so OpenGL is in between. `libcuda` is opened at run
+time, so building needs no NVIDIA toolkit. The host prints `from GPU memory` when this is in use.
+If EGL cannot do it, or another GPU draws the desktop, capture uses shared memory as before.
+Linear buffers are never requested, because those may belong to another GPU.
+
+Encoding one still 1920x1080 picture 600 times at 60 FPS and 8,000 kbps, on a GTX 1660 Ti with
+driver 620.85.02 and a Ryzen 5 2600, two runs each:
+
+| Picture in | Mean time per frame | Longest | CPU, share of one core |
+| --- | ---: | ---: | ---: |
+| Shared memory | 6.4 and 6.2 ms | 10.3 and 9.9 ms | 64% |
+| GPU buffer | 3.0 and 2.9 ms | 6.6 and 6.9 ms | 8% |
+
+This leaves out the compositor's own copy, which also becomes cheaper.
+
+The `nvidia-import` test encodes a buffer in each layout and checks colors, cropping, scaling,
+and repeated imports. It also passes with the address and undefined behavior sanitizers, without
+leak detection because of the [driver leak](nvidia-leak-investigation.md).
 
 ## Adaptive bitrate
 
