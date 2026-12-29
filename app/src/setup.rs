@@ -1,0 +1,144 @@
+//! What has to be in place before a stream: this PC's Tailscale address and the keys.
+use crate::{
+    engine::{best_codec, program, quiet},
+    invite::Invite,
+};
+use std::{
+    fs,
+    io::{ErrorKind, Write},
+    net::Ipv4Addr,
+    path::{Path, PathBuf},
+    process::Stdio,
+};
+
+pub const PORT: u16 = 47100;
+const SHARE_KEY: &str = "share.key";
+const FRIEND_KEY: &str = "friend.key";
+const FRIEND_ADDRESS: &str = "friend.txt";
+
+pub struct Share {
+    pub invite: Invite,
+    pub key_file: PathBuf,
+    pub codec: &'static str,
+}
+
+fn folder() -> Result<PathBuf, String> {
+    let variable = |name| {
+        std::env::var_os(name)
+            .filter(|value| !value.is_empty())
+            .map(PathBuf::from)
+    };
+    let base = if cfg!(windows) {
+        variable("LOCALAPPDATA")
+    } else {
+        variable("XDG_CONFIG_HOME").or_else(|| variable("HOME").map(|home| home.join(".config")))
+    };
+    let folder = base
+        .ok_or("LARP can't find a folder for its settings.")?
+        .join("larp");
+    fs::create_dir_all(&folder).map_err(|error| format!("Can't create {}: {error}", folder.display()))?;
+    Ok(folder)
+}
+
+/// This PC's address on Tailscale.
+pub fn address() -> Result<Ipv4Addr, String> {
+    let mut candidates = vec![PathBuf::from("tailscale")];
+    if cfg!(windows) {
+        candidates.push(r"C:\Program Files\Tailscale\tailscale.exe".into());
+    }
+    for candidate in candidates {
+        match quiet(candidate).args(["ip", "-4"]).stdin(Stdio::null()).output() {
+            Ok(output) => {
+                return String::from_utf8_lossy(&output.stdout)
+                    .lines()
+                    .find_map(|line| line.trim().parse().ok())
+                    .filter(|_| output.status.success())
+                    .ok_or_else(|| "Tailscale is off. Open it, sign in, and try again.".into());
+            }
+            Err(error) if error.kind() == ErrorKind::NotFound => {}
+            Err(error) => return Err(format!("Tailscale did not start: {error}")),
+        }
+    }
+    Err("LARP needs Tailscale. Install it, sign in, and try again.".into())
+}
+
+// larp-keygen makes a file that only this user can read, on Linux and on Windows.
+fn new_key(path: &Path) -> Result<(), String> {
+    match fs::remove_file(path) {
+        Err(error) if error.kind() != ErrorKind::NotFound => {
+            return Err(format!("Can't replace {}: {error}", path.display()));
+        }
+        _ => {}
+    }
+    let output = quiet(program("larp-keygen")?)
+        .arg(path)
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|error| format!("larp-keygen did not start: {error}"))?;
+    if output.status.success() {
+        Ok(())
+    } else {
+        Err(format!(
+            "Can't create a key: {}",
+            String::from_utf8_lossy(&output.stderr).trim()
+        ))
+    }
+}
+
+fn read_key(path: &Path) -> Option<[u8; 32]> {
+    fs::read(path).ok()?.try_into().ok()
+}
+
+/// Prepares to share. The code stays the same between runs, so friends paste it once,
+/// until fresh asks for a new one.
+pub fn share(fresh: bool) -> Result<Share, String> {
+    let host = address()?;
+    let key_file = folder()?.join(SHARE_KEY);
+    if fresh || read_key(&key_file).is_none() {
+        new_key(&key_file)?;
+    }
+    let key = read_key(&key_file).ok_or("Can't read the new key.")?;
+    Ok(Share {
+        invite: Invite {
+            host,
+            port: PORT,
+            key,
+        },
+        key_file,
+        codec: best_codec()?,
+    })
+}
+
+/// Saves a friend's code for next time and returns the key file for the viewer.
+pub fn remember(invite: &Invite) -> Result<PathBuf, String> {
+    let folder = folder()?;
+    let path = folder.join(FRIEND_KEY);
+    if read_key(&path) != Some(invite.key) {
+        new_key(&path)?;
+        // Writing into the existing file keeps its permissions.
+        fs::OpenOptions::new()
+            .write(true)
+            .truncate(true)
+            .open(&path)
+            .and_then(|mut file| file.write_all(&invite.key))
+            .map_err(|error| format!("Can't save the code: {error}"))?;
+    }
+    fs::write(
+        folder.join(FRIEND_ADDRESS),
+        format!("{} {}\n", invite.host, invite.port),
+    )
+    .map_err(|error| format!("Can't save the code: {error}"))?;
+    Ok(path)
+}
+
+/// The friend's code from last time.
+pub fn remembered() -> Option<Invite> {
+    let folder = folder().ok()?;
+    let address = fs::read_to_string(folder.join(FRIEND_ADDRESS)).ok()?;
+    let (host, port) = address.trim().split_once(' ')?;
+    Some(Invite {
+        host: host.parse().ok()?,
+        port: port.parse().ok()?,
+        key: read_key(&folder.join(FRIEND_KEY))?,
+    })
+}
