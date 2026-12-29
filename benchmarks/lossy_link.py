@@ -21,7 +21,7 @@ from support import read_line  # noqa: E402
 
 
 def relay(proxy, receiver, options, done):
-    """Forward both ways, in order. Only the way to the receiver is impaired."""
+    """Forward both ways, in order. Both lose packets; only the way to the receiver stalls."""
     chance = random.Random(options.seed)
     queue, sender, free_at, stall_at = collections.deque(), None, 0, time.monotonic() + 1
     proxy.settimeout(0.001)
@@ -37,7 +37,7 @@ def relay(proxy, receiver, options, done):
         except (socket.timeout, ConnectionRefusedError):
             continue
         if source == receiver:
-            if sender:
+            if sender and chance.random() * 100 >= options.loss:
                 proxy.sendto(data, sender)
             continue
         sender = source
@@ -94,6 +94,7 @@ def run(options, extra):
           f'last {targets[-1]} kbps')
     print(f'Decoded: {last("Validated", received)}/{last("Captured", sent)}  '
           f'Corrupt: {last("Corrupt", received)}  Keyframes: {last("Keyframes", sent)}  '
+          f'Resent: {"".join(re.findall(r"Resent: ([0-9]+)", sent)) or "never"}  '
           f'Encoders: {" ".join(re.findall(r"Encoder: (.*)", sent))}')
 
 

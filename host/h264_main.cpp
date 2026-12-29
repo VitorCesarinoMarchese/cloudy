@@ -47,12 +47,14 @@ int h264_synthetic_main(int argc, char **argv, const larp::NetworkOptions &netwo
             ++keys;
         }
         bytes += size;
+        feedback.remember(std::span(encoded).first(size), id, timestamp);
         packets += send_frame(socket, destination, std::span(encoded).first(size), id, timestamp,
                               feedback.pacing(size, period, deadline, started));
         deadline = std::max(deadline + period, Clock::now());
     }
     std::cout << "Encoded: " << frames << " Packets: " << packets << " Bytes: " << bytes
-              << " Encode mean us: " << encode_us / frames << " Keyframes: " << keys << '\n';
+              << " Encode mean us: " << encode_us / frames << " Keyframes: " << keys
+              << " Resent: " << feedback.resent() << '\n';
     if (socket.secured())
         std::cout << "Sessions: " << socket.generation()
                   << " Security rejected: " << socket.rejected() << " Unsent: " << socket.unsent()

@@ -50,6 +50,8 @@ int capture_main(int argc, char **argv, const larp::NetworkOptions &network) {
     auto last_sent = started;
     auto frame_started = started;
     auto transmit = [&](std::span<const std::byte> data, std::uint64_t timestamp) {
+        if (h264)
+            feedback.remember(data, id, timestamp);
         packets +=
             send_frame(socket, destination, data, id, timestamp,
                        h264 ? feedback.pacing(data.size(), period, clock.due(), frame_started)
@@ -148,7 +150,8 @@ int capture_main(int argc, char **argv, const larp::NetworkOptions &network) {
               << " Timeouts: " << timeouts << " Bytes: " << encoded_bytes
               << " Encode mean us: " << (frames ? encode_us / (frames + repeats) : 0)
               << " Capture age mean us: " << (aged ? age_us / aged : 0) << " max us: " << age_max_us
-              << " Repeated: " << repeats << " Keyframes: " << keys << '\n';
+              << " Repeated: " << repeats << " Keyframes: " << keys
+              << " Resent: " << feedback.resent() << '\n';
     if (socket.secured())
         std::cout << "Sessions: " << socket.generation()
                   << " Security rejected: " << socket.rejected() << " Unsent: " << socket.unsent()

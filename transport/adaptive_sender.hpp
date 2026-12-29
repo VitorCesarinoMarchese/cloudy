@@ -2,6 +2,7 @@
 #include "common/runtime.hpp"
 #include "transport/rate_control.hpp"
 #include "transport/send_speed.hpp"
+#include "transport/sent_frames.hpp"
 #include "transport/session.hpp"
 #include <iomanip>
 #include <iostream>
@@ -13,6 +14,7 @@ class AdaptiveSender {
     Endpoint destination_;
     std::optional<RateControl> control_;
     SendSpeed speed_{now_us()};
+    SentFrames sent_;
     std::uint64_t generation_;
     std::uint64_t key_frame_ = 0, key_sent_us_ = 0;
     bool listen_, key_wanted_ = false;
@@ -54,6 +56,14 @@ class AdaptiveSender {
     }
     std::uint32_t bitrate() const {
         return control_ ? control_->bitrate() : 0;
+    }
+    // Keeps a frame in case the receiver asks for some of it again.
+    void remember(std::span<const std::byte> frame, std::uint64_t id, std::uint64_t timestamp) {
+        if (listen_) // Without dependent frames, the next frame repairs a loss.
+            sent_.add(frame, id, timestamp);
+    }
+    std::uint64_t resent() const {
+        return sent_.resent;
     }
     // True when the next frame must be a keyframe.
     bool key_wanted() const {
@@ -108,7 +118,7 @@ class AdaptiveSender {
                 }
                 // A flooded control socket cannot indefinitely delay the next video frame.
                 for (unsigned i = 0; i < 32; ++i) {
-                    std::array<std::byte, feedback_size> wire{};
+                    std::array<std::byte, datagram_size> wire{};
                     const auto received = socket_.receive(wire, 0);
                     synchronize();
                     if (received.status == ReceiveStatus::timeout)
@@ -127,6 +137,13 @@ class AdaptiveSender {
                             key_wanted_ = true;
                             speed_.lost(now_us());
                         }
+                        continue;
+                    }
+                    if (const auto lost =
+                            decode_resend_request(std::span(wire).first(received.size));
+                        !lost.empty()) {
+                        sent_.answer(socket_, destination_, lost);
+                        speed_.lost(now_us());
                         continue;
                     }
                     if (!control_)

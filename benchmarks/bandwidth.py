@@ -11,7 +11,7 @@ import sys
 import tempfile
 import time
 
-from adaptive import receive, require, stop, KEY_REQUEST, REPLY
+from adaptive import is_resend_request, receive, require, stop, KEY_REQUEST, REPLY
 
 
 class BandwidthLink:
@@ -215,7 +215,8 @@ def run(build, queue_bytes, output, cycles=1, cpu_load=False, max_rss_growth=Non
                     except socket.timeout:
                         continue
                     if source == receiver:
-                        if len(data) == KEY_REQUEST.size and sender is not None:
+                        if sender is not None and (len(data) == KEY_REQUEST.size or
+                                                   is_resend_request(data)):
                             proxy.sendto(data, sender)
                             continue
                         require(sender is not None and len(data) == REPLY.size, 'invalid feedback')

@@ -21,8 +21,20 @@ Raw `--capture` previews remain limited to 320×180.
 ## Dependent frames and recovery
 
 The first frame is a keyframe. Later frames depend on the previous one, and no
-keyframe is sent on a schedule. After a loss the receiver cannot decode
-anything until the next keyframe, so it asks for one:
+keyframe is sent on a schedule. After a loss the receiver first asks for the missing
+packets again:
+
+- A packet counts as missing 3 ms after a later one arrives, or 40 ms after the last
+  one when nothing follows. The receiver asks again after 1.5 times the measured delay,
+  between 20 and 200 ms.
+- Later frames wait meanwhile, up to 250 ms or the given `FRAME_TIMEOUT_MS`. Without a
+  loss nothing waits.
+- The sender keeps its last 32 frames, at most 8 MiB. It resends at most one packet for
+  every two it sends, so requests cannot flood a full link.
+- Resent packets still count as lost in the feedback, so the bitrate reacts to a full
+  link. The receiver shows them as `Recovered` and the sender as `Resent`.
+
+If that fails, it cannot decode anything until the next keyframe, so it asks for one:
 
 1. The receiver sees a dropped frame, a gap in frame IDs, or a frame that fails
    its checksum or decoding. It stops passing dependent frames to the decoder
@@ -38,9 +50,9 @@ A still screen produces no captured frames. The capture host therefore repeats
 the last picture every 500 ms, which costs a few hundred bytes. A lost final
 frame is noticed that way, and a receiver that joins late gets its keyframe.
 
-One lost packet now freezes the picture until the keyframe arrives, which takes
-roughly a round trip plus a frame. With `--intra` it costs only that one frame.
-This is a deliberate trade for the lower bitrate.
+One lost packet delays the picture by about a round trip. If it stays lost, the picture
+freezes until the keyframe arrives. With `--intra` a loss costs only that one frame, and
+nothing is resent. This is a deliberate trade for the lower bitrate.
 
 `Keyframe requests` in the receiver report counts requests sent. The request
 format is in [the protocol reference](protocol.md#keyframe-requests). Without a

@@ -7,15 +7,28 @@
 #include <stdexcept>
 #include <thread>
 namespace larp {
+inline std::uint32_t packets_in(std::size_t frame_size) {
+    return static_cast<std::uint32_t>((frame_size + payload_capacity - 1) / payload_capacity);
+}
+template <class Socket>
+inline void send_packet(Socket &socket, const Endpoint &destination,
+                        std::span<const std::byte> frame, std::uint64_t id, std::uint32_t index,
+                        std::uint64_t timestamp) {
+    std::array<std::byte, datagram_size> wire{};
+    const auto offset = std::size_t(index) * payload_capacity;
+    const auto length =
+        static_cast<std::uint32_t>(std::min<std::size_t>(payload_capacity, frame.size() - offset));
+    encode(Header{id, index, packets_in(frame.size()), timestamp, length}, wire);
+    std::copy_n(frame.data() + offset, length, wire.data() + header_size);
+    socket.send(destination, std::span(wire).first(header_size + length));
+}
 template <class Socket>
 inline std::uint32_t
 send_frame(Socket &socket, const Endpoint &destination, std::span<const std::byte> frame,
            std::uint64_t id, std::uint64_t timestamp, std::chrono::nanoseconds pacing_window = {}) {
     if (frame.empty() || frame.size() > max_frame_size || pacing_window.count() < 0)
         throw std::invalid_argument("invalid transport frame size");
-    std::array<std::byte, datagram_size> wire{};
-    const auto count =
-        static_cast<std::uint32_t>((frame.size() + payload_capacity - 1) / payload_capacity);
+    const auto count = packets_in(frame.size());
     // Sleeping for less than about 1 ms is unreliable, especially on Windows, and
     // costs one wakeup per packet. Pace closer spacing as small bursts instead.
     const auto spacing = pacing_window / count;
@@ -33,12 +46,7 @@ send_frame(Socket &socket, const Endpoint &destination, std::span<const std::byt
             // more than one burst early to catch up after a long stall.
             next = std::max(next + interval, Clock::now());
         }
-        const auto offset = std::size_t(index) * payload_capacity;
-        const auto length = static_cast<std::uint32_t>(
-            std::min<std::size_t>(payload_capacity, frame.size() - offset));
-        encode(Header{id, index, count, timestamp, length}, wire);
-        std::copy_n(frame.data() + offset, length, wire.data() + header_size);
-        socket.send(destination, std::span(wire).first(header_size + length));
+        send_packet(socket, destination, frame, id, index, timestamp);
     }
     return count;
 }

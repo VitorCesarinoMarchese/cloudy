@@ -5,6 +5,7 @@
 #include "platform/udp.hpp"
 #include "protocol/feedback.hpp"
 #include "transport/reassembly.hpp"
+#include "transport/resend_buffer.hpp"
 #include "transport/session.hpp"
 #ifdef LARP_RENDER
 #include "render/window.hpp"
@@ -49,6 +50,9 @@ int main(int argc, char **argv) {
         SessionSocket socket(local, SessionRole::receiver, network);
         std::uint64_t generation = 0;
         Reassembler reassembly{std::chrono::milliseconds(timeout_ms)};
+        // Long enough for two round trips over Wi-Fi, unless a time was given.
+        ResendBuffer resends{reassembly.stats,
+                             std::chrono::milliseconds(argc == required + 1 ? timeout_ms : 250)};
         auto decoder = h264_mode ? std::make_unique<H264Decoder>(backend) : nullptr;
         std::vector<std::byte> snapshot;
         std::uint64_t last_frame = 0, lost_frames = 0, waiting = 0, key_requests = 0,
@@ -95,7 +99,8 @@ int main(int argc, char **argv) {
                       << " Stale: " << s.stale << " Foreign: " << foreign
                       << " Decode mean us: " << (decode_attempts ? decode_us / decode_attempts : 0);
             if (dependent_stream || key_requests)
-                std::cout << " Waiting: " << waiting << " Keyframe requests: " << key_requests;
+                std::cout << " Waiting: " << waiting << " Keyframe requests: " << key_requests
+                          << " Recovered: " << resends.recovered;
             if (view_mode)
                 std::cout << " Presented: " << presented
                           << " Present mean us: " << (presented ? present_us / presented : 0)
@@ -108,6 +113,80 @@ int main(int argc, char **argv) {
             report_time = now;
             previous_valid = valid;
             previous_bytes = bytes;
+        };
+        // Takes packets in order and shows the frame that one completes.
+        auto handle = [&](std::span<const std::byte> packet) {
+            const auto now = now_us();
+            const auto header = decode(packet);
+            const auto frame = reassembly.accept(packet, now);
+            note_losses();
+            if (frame) {
+                bool correct = true, skipped = false;
+                if (raw_mode) {
+                    std::optional<RawFrameView> raw;
+                    std::optional<VideoFrame> video;
+                    if (h264_mode) {
+                        const bool dependent = is_dependent_frame(*frame);
+                        dependent_stream |= dependent;
+                        if (dependent && header->frame_id != last_frame + 1)
+                            decoder->lose_reference();
+                        last_frame = header->frame_id;
+                        // Undecodable until a keyframe arrives, but not corrupt.
+                        skipped = dependent && decoder->needs_key();
+                        if (!skipped) {
+                            const auto before = now_us();
+                            video = decoder->decode(*frame);
+                            decode_us += now_us() - before;
+                            ++decode_attempts;
+                        }
+                        if (video && !view_mode && valid == 0) {
+                            snapshot.resize(std::size_t(video->width) * video->height * 3);
+                            decoder->to_rgb(*video, snapshot);
+                            raw = RawFrameView{video->width, video->height, snapshot};
+                        }
+                    } else
+                        raw = read_raw_frame(*frame);
+                    correct = raw.has_value() || video.has_value();
+                    if (raw && !view_mode && valid == 0) {
+                        std::ofstream image(argv[5], std::ios::binary | std::ios::trunc);
+                        image << "P6\n" << raw->width << ' ' << raw->height << "\n255\n";
+                        image.write(reinterpret_cast<const char *>(raw->pixels.data()),
+                                    static_cast<std::streamsize>(raw->pixels.size()));
+                        image.close();
+                        if (!image)
+                            throw std::runtime_error("cannot write capture snapshot");
+                        std::cout << "Snapshot: " << raw->width << 'x' << raw->height << '\n';
+                    }
+#ifdef LARP_RENDER
+                    if (window && (raw || video)) {
+                        const auto before = now_us();
+                        if (video)
+                            window->present(*video);
+                        else
+                            window->present(*raw);
+                        const auto elapsed = now_us() - before;
+                        present_us += elapsed;
+                        present_max_us = std::max(present_max_us, elapsed);
+                        ++presented;
+                    }
+#endif
+                } else {
+                    for (std::size_t i = 0; i < frame->size(); ++i)
+                        if ((*frame)[i] != synthetic_byte(header->frame_id, i)) {
+                            correct = false;
+                            break;
+                        }
+                }
+                if (skipped)
+                    ++waiting;
+                else if (correct)
+                    ++valid;
+                else
+                    ++corrupt;
+            }
+        };
+        const auto is_key = [](std::span<const std::byte> start_of_frame) {
+            return !is_dependent_frame(start_of_frame);
         };
         std::cout << "Listening: " << socket.local_endpoint().port << std::endl;
         if (decoder)
@@ -131,6 +210,7 @@ int main(int argc, char **argv) {
                     decoder = std::make_unique<H264Decoder>(backend);
                 generation = socket.generation();
                 reassembly.reset_session();
+                resends.reset();
                 peer.reset();
                 feedback_time = 0;
                 last_frame = 0;
@@ -146,10 +226,11 @@ int main(int argc, char **argv) {
                 if (h264_mode && peer && received.peer == *peer && probe &&
                     now - feedback_time >= 100000) {
                     const auto &s = reassembly.stats;
-                    socket.send(*peer, encode_feedback({*probe,
-                                                        now,
-                                                        {s.expected, s.missing, s.completed,
-                                                         s.dropped, s.skipped, corrupt, bytes}}));
+                    socket.send(*peer, encode_feedback(
+                                           {*probe,
+                                            now,
+                                            {s.expected, s.missing + resends.recovered, s.completed,
+                                             s.dropped, s.skipped, corrupt, bytes}}));
                     feedback_time = now;
                 }
             }
@@ -166,78 +247,21 @@ int main(int argc, char **argv) {
                         const auto header = decode(packet);
                         if (header && !peer)
                             peer = received.peer;
-                        const auto frame = reassembly.accept(packet, now);
-                        note_losses();
-                        if (frame) {
-                            bool correct = true, skipped = false;
-                            if (raw_mode) {
-                                std::optional<RawFrameView> raw;
-                                std::optional<VideoFrame> video;
-                                if (h264_mode) {
-                                    const bool dependent = is_dependent_frame(*frame);
-                                    dependent_stream |= dependent;
-                                    if (dependent && header->frame_id != last_frame + 1)
-                                        decoder->lose_reference();
-                                    last_frame = header->frame_id;
-                                    // Undecodable until a keyframe arrives, but not corrupt.
-                                    skipped = dependent && decoder->needs_key();
-                                    if (!skipped) {
-                                        const auto before = now_us();
-                                        video = decoder->decode(*frame);
-                                        decode_us += now_us() - before;
-                                        ++decode_attempts;
-                                    }
-                                    if (video && !view_mode && valid == 0) {
-                                        snapshot.resize(std::size_t(video->width) * video->height *
-                                                        3);
-                                        decoder->to_rgb(*video, snapshot);
-                                        raw = RawFrameView{video->width, video->height, snapshot};
-                                    }
-                                } else
-                                    raw = read_raw_frame(*frame);
-                                correct = raw.has_value() || video.has_value();
-                                if (raw && !view_mode && valid == 0) {
-                                    std::ofstream image(argv[5],
-                                                        std::ios::binary | std::ios::trunc);
-                                    image << "P6\n"
-                                          << raw->width << ' ' << raw->height << "\n255\n";
-                                    image.write(reinterpret_cast<const char *>(raw->pixels.data()),
-                                                static_cast<std::streamsize>(raw->pixels.size()));
-                                    image.close();
-                                    if (!image)
-                                        throw std::runtime_error("cannot write capture snapshot");
-                                    std::cout << "Snapshot: " << raw->width << 'x' << raw->height
-                                              << '\n';
-                                }
-#ifdef LARP_RENDER
-                                if (window && (raw || video)) {
-                                    const auto before = now_us();
-                                    if (video)
-                                        window->present(*video);
-                                    else
-                                        window->present(*raw);
-                                    const auto elapsed = now_us() - before;
-                                    present_us += elapsed;
-                                    present_max_us = std::max(present_max_us, elapsed);
-                                    ++presented;
-                                }
-#endif
-                            } else {
-                                for (std::size_t i = 0; i < frame->size(); ++i)
-                                    if ((*frame)[i] != synthetic_byte(header->frame_id, i)) {
-                                        correct = false;
-                                        break;
-                                    }
-                            }
-                            if (skipped)
-                                ++waiting;
-                            else if (correct)
-                                ++valid;
-                            else
-                                ++corrupt;
+                        // A lone frame needs no others, so a loss is not worth waiting for.
+                        if (dependent_stream)
+                            resends.accept(packet, now, is_key, handle);
+                        else {
+                            handle(packet);
+                            if (dependent_stream && header)
+                                resends.start(header->frame_id + 1);
                         }
                     }
                 }
+            }
+            if (dependent_stream && peer) {
+                resends.release(now, handle);
+                if (const auto lost = resends.missing(now); !lost.empty())
+                    socket.send(*peer, encode_resend_request(lost));
             }
             // Before the first loss a missing keyframe is simply still on its way.
             if (decoder && decoder->needs_key() && peer &&
