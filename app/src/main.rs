@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod engine;
+mod fit;
 mod invite;
 mod setup;
 mod sky;
@@ -12,6 +13,7 @@ use eframe::egui::{
     Theme, ViewportCommand, WidgetInfo, pos2, vec2,
 };
 use eframe::egui::{ScrollArea, text::LayoutJob};
+use fit::Fit;
 use invite::Invite;
 use sky::{CREAM, INK, Sky};
 use std::{sync::Arc, time::Duration};
@@ -32,7 +34,6 @@ const SKY_HEIGHT: f32 = 276.0;
 const CONTROLS: f32 = 344.0;
 const STATUS: f32 = 190.0;
 const COLUMN: f32 = 404.0;
-const VIDEO: [f32; 2] = [960.0, 540.0];
 /// Seconds that the video controls stay after the mouse moved.
 const LINGER: f32 = 2.5;
 const CODE_HEIGHT: f32 = 88.0;
@@ -57,8 +58,8 @@ struct App {
     sky: Sky,
     clouds: TextureHandle,
     renderer: Renderer,
-    /// The window grew for a video.
-    grown: bool,
+    /// Set once the window grew for a video.
+    fit: Option<Fit>,
 }
 
 fn main() -> eframe::Result {
@@ -73,7 +74,10 @@ fn main() -> eframe::Result {
             .with_app_id("larp")
             .with_icon(icon)
             .with_inner_size(WINDOW)
-            .with_resizable(false),
+            .with_resizable(false)
+            // It never is transparent. But Hyprland can hand an opaque full-screen window
+            // straight to the monitor, and its other windows flickered after that ended.
+            .with_transparent(cfg!(target_os = "linux")),
         // Pictures are drawn when they arrive, as in larp-client. On Wayland, the compositor
         // paces the window either way.
         glow_options: eframe::egui_glow::GlowConfiguration {
@@ -103,7 +107,7 @@ fn main() -> eframe::Result {
                 sky,
                 clouds,
                 renderer,
-                grown: false,
+                fit: None,
             }))
         }),
     )
@@ -328,52 +332,40 @@ impl App {
         picture
     }
 
-    /// Gives a video a larger window that can change size, and takes it back afterwards.
+    /// Gives a video a window of its own shape, and takes it back afterwards.
     fn fit_window(&mut self, context: &egui::Context) {
-        let command = |command| context.send_viewport_cmd(command);
-        match &self.page {
-            Page::Watch(stream) if stream.screen.size().is_some() && !self.grown => {
-                self.grown = true;
-                command(ViewportCommand::Resizable(true));
-                command(ViewportCommand::MinInnerSize(vec2(WINDOW[0], 400.0)));
-                command(ViewportCommand::InnerSize(VIDEO.into()));
+        if let Page::Watch(stream) = &self.page {
+            if let Some((width, height)) = stream.screen.size() {
+                let video = vec2(width as f32, height as f32);
+                self.fit
+                    .get_or_insert_with(|| Fit::new(context, video))
+                    .follow(context, video);
             }
-            Page::Watch(_) => {}
-            _ if self.grown => {
-                self.grown = false;
-                command(ViewportCommand::Fullscreen(false));
-                command(ViewportCommand::InnerSize(WINDOW.into()));
-                command(ViewportCommand::Resizable(false));
+        } else if self.fit.take().is_some() {
+            for command in [
+                ViewportCommand::Fullscreen(false),
+                ViewportCommand::InnerSize(WINDOW.into()),
+                // This allows only the current size, which Hyprland has not changed yet.
+                ViewportCommand::Resizable(false),
+                ViewportCommand::MinInnerSize(WINDOW.into()),
+                ViewportCommand::MaxInnerSize(WINDOW.into()),
+            ] {
+                context.send_viewport_cmd(command);
             }
-            _ => {}
         }
     }
 
     /// The video over the whole window. True when the user is done watching.
     fn video(&mut self, ui: &mut egui::Ui, screen: Screen) -> bool {
         let window = ui.max_rect();
-        let whole = ui.interact(window, ui.scope_id().with("video"), Sense::click());
+        let whole = ui.interact(window, ui.scope_id().with("video"), Sense::CLICK);
         let context = ui.ctx().clone();
         let (fullscreen, by_key) = ui.input(|input| {
             let fullscreen = input.viewport().fullscreen.unwrap_or(false);
             let leave = fullscreen && input.key_pressed(egui::Key::Escape);
             (fullscreen, leave || input.key_pressed(egui::Key::F))
         });
-        // Clouds fill what the picture leaves free. In full screen that would distract.
-        let shape = self.sky.size();
-        let dots = (
-            (window.width() / DOT).ceil() as usize,
-            (window.height() / DOT).ceil() as usize,
-        );
-        if fullscreen {
-            ui.painter().rect_filled(window, 0, INK);
-        } else {
-            if shape != dots {
-                self.sky = Sky::new(dots.0, dots.1);
-                self.clouds.set(self.sky.draw(0.0), TextureOptions::NEAREST);
-            }
-            self.paint_clouds(ui, window.min);
-        }
+        ui.painter().rect_filled(window, 0, INK); // Seen only if the window has another shape.
         self.renderer.show(ui, window, &screen);
         let mut toggle = by_key || whole.double_clicked();
         let bar = Rect::from_center_size(
@@ -385,7 +377,8 @@ impl App {
             let on_bar = pointer.hover_pos().is_some_and(|position| bar.contains(position));
             (pointer.time_since_last_movement(), pointer.has_pointer(), on_bar)
         });
-        let by_keyboard = context.memory(|memory| memory.focused().is_some_and(|id| id != whole.id));
+        let by_keyboard = context.memory(|memory| memory.focused().is_some())
+            || ui.input(|input| input.key_pressed(egui::Key::Tab));
         let mut done = false;
         if (inside && still < LINGER) || on_bar || by_keyboard {
             context.request_repaint_after(Duration::from_secs_f32((LINGER - still).max(0.1)));
@@ -455,6 +448,10 @@ impl eframe::App for App {
     fn logic(&mut self, context: &egui::Context, _frame: &mut eframe::Frame) {
         self.update();
         self.fit_window(context);
+    }
+
+    fn clear_color(&self, _: &egui::Visuals) -> [f32; 4] {
+        INK.to_normalized_gamma_f32()
     }
 
     fn on_exit(&mut self, gl: Option<&eframe::glow::Context>) {

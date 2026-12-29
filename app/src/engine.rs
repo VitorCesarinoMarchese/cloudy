@@ -88,6 +88,9 @@ impl Process {
     /// Lines printed since the last call, without waiting.
     pub fn lines(&mut self) -> Vec<String> {
         let lines: Vec<_> = self.lines.try_iter().collect();
+        if std::env::var_os("LARP_LOG").is_some() {
+            lines.iter().for_each(|line| eprintln!("{line}"));
+        }
         // The video encoder logs here too, and never the reason for stopping.
         if let Some(line) = lines
             .iter()

@@ -18,8 +18,8 @@ Both people need [Tailscale](https://tailscale.com/download), signed in.
 3. Click **Copy code** and send it to your friend privately.
 
 **To watch:** click **Watch a friend**, paste the code, and click **Watch**. The video plays
-in the same window, which you can resize. Move the mouse for the **Full screen** and **Stop**
-buttons. F or a double click also switches full screen, and Escape leaves it.
+in the same window, which takes the video's shape and keeps it when you resize it. Move the
+mouse over it, or press Tab, for the **Full screen** and **Stop** buttons. F or a double click also switches full screen, and Escape leaves it.
 
 The code stays the same between runs, and the viewer's app remembers the last one. If the
 sharer stops and starts again, the video continues by itself. **Make a new code** replaces
@@ -37,7 +37,7 @@ cargo build --release --manifest-path app/Cargo.toml
 LARP_BIN=$PWD/build-release ./app/target/release/larp
 ```
 
-`LARP_BIN` is the folder that holds `larp-host`, `larp-client`, and `larp-keygen`. Without
+Set `LARP_LOG=1` to also print the programs' status lines. `LARP_BIN` is the folder that holds `larp-host`, `larp-client`, and `larp-keygen`. Without
 it, the app looks in its own folder.
 
 ## How it works
@@ -84,12 +84,13 @@ to catch up. `larp-client --view-h264` has no such step, so it remains the faste
 On one Linux laptop, two copies of the app were driven with real mouse clicks on an off-screen
 X11 display, with a moving test picture in place of a screen. Sharing, copying and pasting the
 code, watching, resizing the video, stopping on either side, resuming, making a new code, and killing the app
-all behaved as described above. So did a damaged code, which is refused with a message.
+all behaved as described above. Resizing and full screen were also tested with the keyboard in a
+nested Hyprland session. So did a damaged code, which is refused with a message.
 
 Not tested yet:
 
 - two PCs, and a PC shared from another Tailscale account
 - choosing a real screen from the app
-- full screen, and displays with a scale other than 1
+- displays with a scale other than 1
 - Windows. CI builds the app and runs its unit tests there, but the programs that it runs are
   [still being ported](../README.md#milestone-status).
