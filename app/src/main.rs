@@ -229,7 +229,7 @@ impl App {
         self.error(ui);
         ui.horizontal(|ui| {
             ui.label("You both need Tailscale.");
-            ui.hyperlink_to("Get it", TAILSCALE_DOWNLOAD);
+            web_link(ui, "Get it", TAILSCALE_DOWNLOAD);
         });
     }
 
@@ -422,6 +422,28 @@ impl App {
     }
 }
 
+/// egui's own links ask xdg-settings for the browser, which can name an unrelated program.
+/// xdg-open follows the desktop's default.
+fn web_link(ui: &mut egui::Ui, text: &str, url: &str) -> egui::Response {
+    let link = ui.link(text);
+    if link.clicked() && !(cfg!(target_os = "linux") && open_with_desktop(url)) {
+        ui.ctx().open_url(egui::OpenUrl::new_tab(url));
+    }
+    link
+}
+
+fn open_with_desktop(url: &str) -> bool {
+    use std::process::{Command, Stdio};
+    let mut command = Command::new("xdg-open");
+    command.arg(url).stdin(Stdio::null()).stdout(Stdio::null());
+    let Ok(mut opener) = command.spawn() else {
+        return false;
+    };
+    // It can last as long as the browser, so something has to wait for it.
+    std::thread::spawn(move || opener.wait());
+    true
+}
+
 fn status(ui: &mut egui::Ui, stage: Stage) {
     let (title, detail) = stage.text();
     let color = if stage.live() { TEAL } else { INK };
@@ -481,7 +503,7 @@ impl eframe::App for App {
                         RichText::new("Keep the code private. Anyone who has it can watch."),
                     );
                     ui.horizontal(|ui| {
-                        ui.hyperlink_to("Add a friend", TAILSCALE_MACHINES)
+                        web_link(ui, "Add a friend", TAILSCALE_MACHINES)
                             .on_hover_text("Share this PC with them on Tailscale, once.");
                         ui.add_space(12.0);
                         fresh = ui
