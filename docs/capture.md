@@ -112,6 +112,8 @@ test source between 1920×1080 and another size: 1280×720, 2560×1440, and 1080
 every 400 ms, then 1279×719 every 60 ms. It fails if a buffer is malformed, the
 receiver sees corruption, or it decodes fewer than 90% of the captured frames. It also
 closes the source during a stream, which must end the host with a clear error.
+The stream asks PipeWire not to reconnect. Without that, WirePlumber 0.5.19 kept it
+waiting for a new source, so the viewer saw a frozen picture and the host no error.
 
 The test needs a PipeWire session, so CI does not run it. Enable it, and the same test
 with VAAPI encoding, with `-DLARP_TEST_PIPEWIRE=ON`. Changing the resolution of a real
