@@ -8,6 +8,8 @@ to capture and send, and `larp-client` to receive and decode, and draws the vide
 
 ## Use it
 
+Get [the Linux download](download.md), or [build it](#build-it).
+
 Both people need [Tailscale](https://tailscale.com/download), signed in.
 
 **To share:**
@@ -87,10 +89,12 @@ code, watching, resizing the video, stopping on either side, resuming, making a 
 all behaved as described above. Resizing and full screen were also tested with the keyboard in a
 nested Hyprland session. So did a damaged code, which is refused with a message.
 
+Two PCs were also tested: one shared its real screen, with a game running, and the other watched
+over Tailscale on Wi-Fi.
+
 Not tested yet:
 
-- two PCs, and a PC shared from another Tailscale account
-- choosing a real screen from the app
+- a PC shared from another Tailscale account
 - displays with a scale other than 1
 - Windows. CI builds the app and runs its unit tests there, but the programs that it runs are
   [still being ported](../README.md#milestone-status).

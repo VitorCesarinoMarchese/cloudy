@@ -57,6 +57,8 @@ PipeWire checks were completed with an unlocked desktop.
 ## Run and understand the project
 
 - [Read the Obsidian study notes](obsidian/README.md)
+- [[app|Share a screen with the app]]
+- [[download|Get or build the Linux download]]
 - [[sessions|Set up keys, encrypted streaming, and restart recovery]]
 - [[capture|Capture a Linux screen through PipeWire]]
 - [[streaming|Stream a screen at up to 1080p]]

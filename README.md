@@ -5,8 +5,8 @@
 Low-latency Adaptive Remote Protocol. Shares a Linux screen over UDP as H.264 video at up to 1080p, presents it live, adapts its bitrate using receiver feedback, and asks for a new keyframe when packets are lost.
 
 The [LARP app](docs/app.md) does this with buttons instead of commands: click Share, send your
-friend the code, and they paste it to watch. It is new, and has only been tested on one Linux
-PC so far.
+friend the code, and they paste it to watch. It has been tested between two Linux PCs. For Linux,
+it is packed into [one file that needs no installation](docs/download.md).
 
 ![One copy of the app sharing, and another showing the video](docs/images/app.png)
 
