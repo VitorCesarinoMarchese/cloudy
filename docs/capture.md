@@ -101,7 +101,8 @@ On an i5-1235U laptop, frames were 2 to 15 ms old when encoding began, depending
 how the run happened to start. They are now 1.3 to 1.6 ms old on average. The source
 never ran out of buffers before or after at 60 Hz. See the
 [log](../benchmarks/results/capture-source-laptop.log). This source sends shared
-memory, so the benchmark does not cover GPU buffers from a real compositor.
+memory, so the benchmark does not cover GPU buffers from a real compositor. In one
+[live run](vaapi.md#measurements) on Hyprland, those were 4.9 ms old on average.
 
 ## Resolution changes
 
