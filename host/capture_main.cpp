@@ -110,6 +110,8 @@ int capture_main(int argc, char **argv, const larp::NetworkOptions &network) {
             if (h264) {
                 fitted = stream_size.fit(fitted, feedback.bitrate());
                 if (!encoder || encoder_size != fitted) {
+                    // NVIDIA's driver 620.85.02 crashes if a new encoder opens before this closes.
+                    encoder.reset();
                     encoder = std::make_unique<H264Encoder>(fitted.width, fitted.height, fps,
                                                             options.backend, feedback.bitrate(),
                                                             options.coding);
