@@ -1,0 +1,304 @@
+Two Linux PCs on one home network over Tailscale, commit 07510fe. The sender captured its
+1920x1080 Hyprland monitor with a video playing for part of the time. Addresses removed.
+larp-client --view-h264 RECEIVER 5900 160 --key-file session.key --peer SENDER
+larp-host --h264 RECEIVER 5900 60 30 --adaptive 4000 --key-file session.key --bind SENDER
+Session 2 began before the first frame, because choosing the screen took over 3 seconds.
+
+Select a screen in the desktop portal.
+Preview: 1920x1080 from shared memory
+Feedback: 1 RTT us: 54445 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 0.00 Target kbps: 4000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 2 RTT us: 23926 Packet loss: 5.13% Frame loss: 12.50% Receive Mbps: 2.85 Target kbps: 4000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 3 RTT us: 32388 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 2.90 Target kbps: 4000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 4 RTT us: 36685 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 2.41 Target kbps: 4000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 5 RTT us: 32987 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 3.85 Target kbps: 4000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 6 RTT us: 35221 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 2.66 Target kbps: 4250 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 7 RTT us: 33510 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 3.04 Target kbps: 4250 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 8 RTT us: 31305 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 3.09 Target kbps: 4250 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 9 RTT us: 35020 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 3.60 Target kbps: 4250 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 10 RTT us: 35259 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 3.31 Target kbps: 4515 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 11 RTT us: 32916 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 3.27 Target kbps: 4515 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 12 RTT us: 31790 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 3.77 Target kbps: 4515 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 13 RTT us: 20157 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 2.87 Target kbps: 4515 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 14 RTT us: 10166 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 4.24 Target kbps: 4515 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 15 RTT us: 23881 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 3.60 Target kbps: 4797 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 16 RTT us: 18923 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 3.69 Target kbps: 4797 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 17 RTT us: 36154 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 3.82 Target kbps: 4797 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 18 RTT us: 28919 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 4.00 Target kbps: 4797 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 19 RTT us: 57380 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 3.38 Target kbps: 5097 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 20 RTT us: 61074 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 4.38 Target kbps: 5097 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 21 RTT us: 24292 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 4.58 Target kbps: 5097 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 22 RTT us: 34667 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 4.57 Target kbps: 5097 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 23 RTT us: 21141 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 1.94 Target kbps: 5097 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 24 RTT us: 13401 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 1.78 Target kbps: 5416 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 25 RTT us: 19832 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 1.55 Target kbps: 5416 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 26 RTT us: 12716 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 2.30 Target kbps: 5416 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 27 RTT us: 22138 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 2.09 Target kbps: 5416 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 28 RTT us: 32985 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 1.66 Target kbps: 5754 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 29 RTT us: 35537 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 2.33 Target kbps: 5754 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 30 RTT us: 15329 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 1.44 Target kbps: 5754 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 31 RTT us: 10190 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 1.41 Target kbps: 5754 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 32 RTT us: 28482 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 1.37 Target kbps: 6114 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 33 RTT us: 45424 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 7.24 Target kbps: 6114 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 34 RTT us: 18384 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 6.23 Target kbps: 6114 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 35 RTT us: 34220 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 5.94 Target kbps: 6114 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 36 RTT us: 19060 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 5.87 Target kbps: 6496 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 37 RTT us: 26437 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 4.83 Target kbps: 6496 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 38 RTT us: 19087 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 4.91 Target kbps: 6496 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 39 RTT us: 42086 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 4.77 Target kbps: 6496 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 40 RTT us: 21600 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 8.84 Target kbps: 6902 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 41 RTT us: 33547 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 8.20 Target kbps: 6902 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 42 RTT us: 33875 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 8.70 Target kbps: 6902 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 43 RTT us: 30201 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 6.30 Target kbps: 6902 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 44 RTT us: 29648 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 7.66 Target kbps: 7334 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 45 RTT us: 35411 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 6.29 Target kbps: 7334 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 46 RTT us: 28030 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 6.24 Target kbps: 7334 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 47 RTT us: 34315 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 5.12 Target kbps: 7334 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 48 RTT us: 34522 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 6.67 Target kbps: 7792 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 49 RTT us: 14575 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 4.76 Target kbps: 7792 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 50 RTT us: 34157 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 5.54 Target kbps: 7792 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 51 RTT us: 49132 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 8.72 Target kbps: 7792 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 52 RTT us: 13262 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 7.24 Target kbps: 7792 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 53 RTT us: 33746 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 5.28 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 54 RTT us: 29762 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 3.11 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 55 RTT us: 23170 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 6.85 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 56 RTT us: 27702 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 7.96 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 57 RTT us: 82698 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 6.50 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 58 RTT us: 32725 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 7.70 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 59 RTT us: 31404 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 8.56 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 60 RTT us: 27013 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 6.94 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 61 RTT us: 35996 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 6.76 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 62 RTT us: 32236 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 7.46 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 63 RTT us: 34234 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 6.82 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 64 RTT us: 33275 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 7.42 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 65 RTT us: 30526 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 6.55 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 66 RTT us: 32023 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 7.17 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 67 RTT us: 35755 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 7.18 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 68 RTT us: 30714 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 7.39 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 69 RTT us: 35302 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 6.68 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 70 RTT us: 34216 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 8.38 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 71 RTT us: 34819 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 7.65 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 72 RTT us: 24209 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 6.67 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 73 RTT us: 32063 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 7.87 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 74 RTT us: 29117 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 8.17 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 75 RTT us: 31262 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 7.31 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 76 RTT us: 50803 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 6.80 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 77 RTT us: 32679 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 7.22 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 78 RTT us: 33625 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 7.51 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 79 RTT us: 34698 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 6.50 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 80 RTT us: 33726 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 6.44 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 81 RTT us: 27380 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 7.17 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 82 RTT us: 27739 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 7.80 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 83 RTT us: 29004 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 7.26 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 84 RTT us: 107108 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 6.71 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 85 RTT us: 33681 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 8.10 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 86 RTT us: 29851 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 6.88 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 87 RTT us: 27083 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 7.74 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 88 RTT us: 28096 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 7.48 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 89 RTT us: 23884 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 7.84 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 90 RTT us: 20394 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 7.22 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 91 RTT us: 31483 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 7.37 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 92 RTT us: 31858 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 6.42 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 93 RTT us: 41790 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 7.10 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 94 RTT us: 67547 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 7.61 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 95 RTT us: 34481 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 7.64 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 96 RTT us: 23767 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 8.07 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 97 RTT us: 36879 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 7.33 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 98 RTT us: 17852 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 8.01 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 99 RTT us: 29054 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 8.40 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 100 RTT us: 32088 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 6.68 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 101 RTT us: 32743 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 7.41 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 102 RTT us: 35450 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 8.20 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 103 RTT us: 39417 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 7.43 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 104 RTT us: 22342 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 8.21 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 105 RTT us: 17126 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 8.09 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 106 RTT us: 17316 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 7.85 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 107 RTT us: 27757 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 7.91 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 108 RTT us: 33065 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 7.84 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 109 RTT us: 27596 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 9.18 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 110 RTT us: 60657 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 8.75 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 111 RTT us: 35375 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 7.42 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 112 RTT us: 29476 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 6.26 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 113 RTT us: 12654 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 6.69 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 114 RTT us: 9239 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 8.36 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 115 RTT us: 9584 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 6.87 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 116 RTT us: 42190 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 7.00 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 117 RTT us: 38964 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 8.49 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 118 RTT us: 34570 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 7.38 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 119 RTT us: 33856 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 5.59 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 120 RTT us: 18865 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 7.52 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 121 RTT us: 50501 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 7.05 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 122 RTT us: 79570 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 12.75 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 123 RTT us: 32318 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 5.89 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 124 RTT us: 20991 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 6.32 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 125 RTT us: 34293 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 7.80 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 126 RTT us: 34381 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 5.72 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 127 RTT us: 24649 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 8.77 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 128 RTT us: 57334 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 7.82 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 129 RTT us: 30373 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 7.51 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 130 RTT us: 31918 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 5.66 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 131 RTT us: 49261 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 7.26 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 132 RTT us: 28180 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 7.57 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 133 RTT us: 20757 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 6.61 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 134 RTT us: 28239 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 9.34 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 135 RTT us: 28381 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 5.58 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 136 RTT us: 22646 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 7.37 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 137 RTT us: 24742 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 6.94 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 138 RTT us: 27873 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 7.37 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 139 RTT us: 29761 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 7.11 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 140 RTT us: 30900 Packet loss: 12.79% Frame loss: 0.00% Receive Mbps: 8.71 Target kbps: 6000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 141 RTT us: 30471 Packet loss: 9.52% Frame loss: 0.00% Receive Mbps: 5.47 Target kbps: 6000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 142 RTT us: 33478 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 6.17 Target kbps: 6000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 143 RTT us: 33167 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 5.88 Target kbps: 6000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 144 RTT us: 24034 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 5.42 Target kbps: 6000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 145 RTT us: 32509 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 4.61 Target kbps: 6375 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 146 RTT us: 31008 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 7.15 Target kbps: 6375 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 147 RTT us: 29024 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 4.95 Target kbps: 6375 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 148 RTT us: 33679 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 4.35 Target kbps: 6375 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 149 RTT us: 33790 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 4.65 Target kbps: 6773 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 150 RTT us: 28434 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 4.98 Target kbps: 6773 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 151 RTT us: 27876 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 4.96 Target kbps: 6773 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 152 RTT us: 27442 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 7.10 Target kbps: 6773 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 153 RTT us: 29987 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 8.45 Target kbps: 7196 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 154 RTT us: 34691 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 6.74 Target kbps: 7196 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 155 RTT us: 36101 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 5.17 Target kbps: 7196 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 156 RTT us: 25621 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 6.83 Target kbps: 7196 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 157 RTT us: 23894 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 5.59 Target kbps: 7646 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 158 RTT us: 34957 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 4.59 Target kbps: 7646 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 159 RTT us: 20156 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 2.10 Target kbps: 7646 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 160 RTT us: 108305 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 0.00 Target kbps: 7646 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 161 RTT us: 68197 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 3.78 Target kbps: 7646 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 162 RTT us: 20176 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 2.43 Target kbps: 7646 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 163 RTT us: 20163 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 0.00 Target kbps: 7646 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 164 RTT us: 20196 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 0.61 Target kbps: 7646 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 165 RTT us: 40309 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 0.75 Target kbps: 7646 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 166 RTT us: 20230 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 0.00 Target kbps: 7646 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 167 RTT us: 20179 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 0.71 Target kbps: 7646 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 168 RTT us: 61001 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 0.00 Target kbps: 7646 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 169 RTT us: 20182 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 1.83 Target kbps: 7646 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 170 RTT us: 20186 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 0.00 Target kbps: 7646 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 171 RTT us: 20120 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 0.51 Target kbps: 7646 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 172 RTT us: 40315 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 0.00 Target kbps: 7646 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 173 RTT us: 20159 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 0.89 Target kbps: 7646 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 174 RTT us: 20198 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 0.00 Target kbps: 7646 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 175 RTT us: 20151 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 0.53 Target kbps: 7646 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 176 RTT us: 40305 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 0.00 Target kbps: 7646 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 177 RTT us: 81011 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 1.74 Target kbps: 7646 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 178 RTT us: 97020 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 0.00 Target kbps: 7646 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 179 RTT us: 40291 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 0.50 Target kbps: 7646 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 180 RTT us: 20109 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 0.72 Target kbps: 7646 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 181 RTT us: 40296 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 0.00 Target kbps: 7646 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 182 RTT us: 33556 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 2.79 Target kbps: 7646 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 183 RTT us: 20156 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 4.62 Target kbps: 7646 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 184 RTT us: 60357 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 1.96 Target kbps: 7646 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 185 RTT us: 40337 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 0.00 Target kbps: 7646 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 186 RTT us: 40882 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 0.18 Target kbps: 7646 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 187 RTT us: 20150 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 0.00 Target kbps: 7646 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 188 RTT us: 40303 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 0.70 Target kbps: 7646 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 189 RTT us: 20177 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 1.64 Target kbps: 7646 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 190 RTT us: 20177 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 0.00 Target kbps: 7646 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 191 RTT us: 40231 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 1.23 Target kbps: 7646 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 192 RTT us: 20182 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 2.86 Target kbps: 7646 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 193 RTT us: 20168 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 0.84 Target kbps: 7646 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 194 RTT us: 33435 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 1.75 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 195 RTT us: 20753 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 2.57 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 196 RTT us: 40289 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 1.64 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 197 RTT us: 20153 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 1.09 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 198 RTT us: 20183 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 0.89 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 199 RTT us: 31294 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 0.82 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 200 RTT us: 20183 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 2.06 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 201 RTT us: 34154 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 0.00 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 202 RTT us: 20145 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 2.43 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 203 RTT us: 20197 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 1.07 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 204 RTT us: 20169 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 2.13 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 205 RTT us: 16193 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 0.98 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 206 RTT us: 20193 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 2.00 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 207 RTT us: 40610 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 3.19 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 208 RTT us: 20171 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 1.48 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 209 RTT us: 20165 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 1.01 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 210 RTT us: 40276 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 0.76 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 211 RTT us: 40453 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 1.04 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 212 RTT us: 40248 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 2.06 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 213 RTT us: 20155 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 1.01 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 214 RTT us: 40249 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 1.64 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 215 RTT us: 20192 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 4.00 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 216 RTT us: 80495 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 1.73 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 217 RTT us: 23858 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 1.24 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 218 RTT us: 20127 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 1.60 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 219 RTT us: 20161 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 0.00 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 220 RTT us: 20141 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 0.68 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 221 RTT us: 80530 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 0.59 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 222 RTT us: 40241 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 2.09 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 223 RTT us: 60438 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 0.00 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 224 RTT us: 100602 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 0.52 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 225 RTT us: 29936 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 4.23 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 226 RTT us: 20185 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 0.50 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 227 RTT us: 94822 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 0.00 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 228 RTT us: 20156 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 0.55 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 229 RTT us: 36947 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 0.00 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 230 RTT us: 20189 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 0.47 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 231 RTT us: 38345 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 0.00 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Feedback: 232 RTT us: 20628 Packet loss: 0.00% Frame loss: 0.00% Receive Mbps: 0.54 Target kbps: 8000 Feedback age ms: 0 Rejected feedback: 0
+Captured: 1342 Packets: 28917 Superseded: 1102 Malformed: 0 Timeouts: 840 Bytes: 32916687 Encode mean us: 12113 Capture age mean us: 8001 max us: 34218 Repeated: 12 Keyframes: 2 Resent: 86
+Sessions: 2 Security rejected: 0 Unsent: 7
+
+FPS: 19.86 Packets: 244 Observed packet loss: 2.40% Frame loss: 4.76% Dropped: 1 frames Missing: 6 Expired: 0 Superseded: 1 Shutdown: 0 Skipped: 0 RTT: N/A Throughput: 2.23 Mbps Validated: 20 Corrupt: 0 Invalid: 0 Duplicates: 0 Stale: 0 Foreign: 0 Decode mean us: 4610 Waiting: 0 Keyframe requests: 1 Recovered: 0 Presented: 20 Present mean us: 1628 Present max us: 9303 Sessions: 2 Security rejected: 0 Unsent: 0
+FPS: 27.89 Packets: 574 Observed packet loss: 1.03% Frame loss: 2.04% Dropped: 1 frames Missing: 6 Expired: 0 Superseded: 1 Shutdown: 0 Skipped: 0 RTT: N/A Throughput: 3.02 Mbps Validated: 48 Corrupt: 0 Invalid: 0 Duplicates: 0 Stale: 0 Foreign: 0 Decode mean us: 4325 Waiting: 0 Keyframe requests: 1 Recovered: 0 Presented: 48 Present mean us: 1350 Present max us: 9303 Sessions: 2 Security rejected: 0 Unsent: 0
+FPS: 31.60 Packets: 949 Observed packet loss: 0.63% Frame loss: 1.23% Dropped: 1 frames Missing: 6 Expired: 0 Superseded: 1 Shutdown: 0 Skipped: 0 RTT: N/A Throughput: 3.40 Mbps Validated: 80 Corrupt: 0 Invalid: 0 Duplicates: 0 Stale: 0 Foreign: 0 Decode mean us: 4341 Waiting: 0 Keyframe requests: 1 Recovered: 0 Presented: 80 Present mean us: 1261 Present max us: 9303 Sessions: 2 Security rejected: 0 Unsent: 0
+FPS: 28.97 Packets: 1343 Observed packet loss: 0.45% Frame loss: 0.91% Dropped: 1 frames Missing: 6 Expired: 0 Superseded: 1 Shutdown: 0 Skipped: 0 RTT: N/A Throughput: 3.64 Mbps Validated: 109 Corrupt: 0 Invalid: 0 Duplicates: 0 Stale: 0 Foreign: 0 Decode mean us: 4428 Waiting: 0 Keyframe requests: 1 Recovered: 0 Presented: 109 Present mean us: 1263 Present max us: 9303 Sessions: 2 Security rejected: 0 Unsent: 0
+FPS: 31.97 Packets: 1753 Observed packet loss: 0.34% Frame loss: 0.70% Dropped: 1 frames Missing: 6 Expired: 0 Superseded: 1 Shutdown: 0 Skipped: 0 RTT: N/A Throughput: 3.80 Mbps Validated: 141 Corrupt: 0 Invalid: 0 Duplicates: 0 Stale: 0 Foreign: 0 Decode mean us: 4533 Waiting: 0 Keyframe requests: 1 Recovered: 0 Presented: 141 Present mean us: 1242 Present max us: 9303 Sessions: 2 Security rejected: 0 Unsent: 0
+FPS: 32.85 Packets: 2159 Observed packet loss: 0.28% Frame loss: 0.57% Dropped: 1 frames Missing: 6 Expired: 0 Superseded: 1 Shutdown: 0 Skipped: 0 RTT: N/A Throughput: 3.72 Mbps Validated: 174 Corrupt: 0 Invalid: 0 Duplicates: 0 Stale: 0 Foreign: 0 Decode mean us: 4529 Waiting: 0 Keyframe requests: 1 Recovered: 0 Presented: 174 Present mean us: 1240 Present max us: 9303 Sessions: 2 Security rejected: 0 Unsent: 0
+FPS: 34.63 Packets: 2385 Observed packet loss: 0.25% Frame loss: 0.48% Dropped: 1 frames Missing: 6 Expired: 0 Superseded: 1 Shutdown: 0 Skipped: 0 RTT: N/A Throughput: 1.95 Mbps Validated: 209 Corrupt: 0 Invalid: 0 Duplicates: 0 Stale: 0 Foreign: 0 Decode mean us: 4403 Waiting: 0 Keyframe requests: 1 Recovered: 0 Presented: 209 Present mean us: 1255 Present max us: 9303 Sessions: 2 Security rejected: 0 Unsent: 0
+FPS: 30.72 Packets: 2573 Observed packet loss: 0.23% Frame loss: 0.41% Dropped: 1 frames Missing: 6 Expired: 0 Superseded: 1 Shutdown: 0 Skipped: 0 RTT: N/A Throughput: 1.66 Mbps Validated: 240 Corrupt: 0 Invalid: 0 Duplicates: 0 Stale: 0 Foreign: 0 Decode mean us: 4283 Waiting: 0 Keyframe requests: 1 Recovered: 0 Presented: 240 Present mean us: 1256 Present max us: 9303 Sessions: 2 Security rejected: 0 Unsent: 0
+FPS: 31.85 Packets: 3155 Observed packet loss: 0.19% Frame loss: 0.37% Dropped: 1 frames Missing: 6 Expired: 0 Superseded: 1 Shutdown: 0 Skipped: 0 RTT: N/A Throughput: 5.40 Mbps Validated: 272 Corrupt: 0 Invalid: 0 Duplicates: 0 Stale: 0 Foreign: 0 Decode mean us: 4343 Waiting: 0 Keyframe requests: 1 Recovered: 0 Presented: 272 Present mean us: 1246 Present max us: 9303 Sessions: 2 Security rejected: 0 Unsent: 0
+FPS: 31.97 Packets: 3702 Observed packet loss: 0.16% Frame loss: 0.33% Dropped: 1 frames Missing: 6 Expired: 0 Superseded: 1 Shutdown: 0 Skipped: 0 RTT: N/A Throughput: 5.08 Mbps Validated: 304 Corrupt: 0 Invalid: 0 Duplicates: 0 Stale: 0 Foreign: 0 Decode mean us: 4357 Waiting: 0 Keyframe requests: 1 Recovered: 0 Presented: 304 Present mean us: 1232 Present max us: 9303 Sessions: 2 Security rejected: 0 Unsent: 0
+FPS: 33.79 Packets: 4559 Observed packet loss: 0.13% Frame loss: 0.29% Dropped: 1 frames Missing: 6 Expired: 0 Superseded: 1 Shutdown: 0 Skipped: 0 RTT: N/A Throughput: 8.03 Mbps Validated: 338 Corrupt: 0 Invalid: 0 Duplicates: 0 Stale: 0 Foreign: 0 Decode mean us: 4456 Waiting: 0 Keyframe requests: 1 Recovered: 0 Presented: 338 Present mean us: 1215 Present max us: 9303 Sessions: 2 Security rejected: 0 Unsent: 0
+FPS: 31.94 Packets: 5244 Observed packet loss: 0.11% Frame loss: 0.27% Dropped: 1 frames Missing: 6 Expired: 0 Superseded: 1 Shutdown: 0 Skipped: 0 RTT: N/A Throughput: 6.41 Mbps Validated: 370 Corrupt: 0 Invalid: 0 Duplicates: 0 Stale: 0 Foreign: 0 Decode mean us: 4515 Waiting: 0 Keyframe requests: 1 Recovered: 0 Presented: 370 Present mean us: 1198 Present max us: 9303 Sessions: 2 Security rejected: 0 Unsent: 0
+FPS: 30.93 Packets: 5919 Observed packet loss: 0.10% Frame loss: 0.25% Dropped: 1 frames Missing: 6 Expired: 0 Superseded: 1 Shutdown: 0 Skipped: 0 RTT: N/A Throughput: 6.31 Mbps Validated: 401 Corrupt: 0 Invalid: 0 Duplicates: 0 Stale: 0 Foreign: 0 Decode mean us: 4550 Waiting: 0 Keyframe requests: 1 Recovered: 0 Presented: 401 Present mean us: 1198 Present max us: 9303 Sessions: 2 Security rejected: 0 Unsent: 0
+FPS: 31.00 Packets: 6536 Observed packet loss: 0.09% Frame loss: 0.23% Dropped: 1 frames Missing: 6 Expired: 0 Superseded: 1 Shutdown: 0 Skipped: 0 RTT: N/A Throughput: 5.78 Mbps Validated: 432 Corrupt: 0 Invalid: 0 Duplicates: 0 Stale: 0 Foreign: 0 Decode mean us: 4553 Waiting: 0 Keyframe requests: 1 Recovered: 0 Presented: 432 Present mean us: 1189 Present max us: 9303 Sessions: 2 Security rejected: 0 Unsent: 0
+FPS: 29.91 Packets: 7357 Observed packet loss: 0.08% Frame loss: 0.22% Dropped: 1 frames Missing: 6 Expired: 0 Superseded: 1 Shutdown: 0 Skipped: 0 RTT: N/A Throughput: 7.70 Mbps Validated: 462 Corrupt: 0 Invalid: 0 Duplicates: 0 Stale: 1 Foreign: 0 Decode mean us: 4630 Waiting: 0 Keyframe requests: 1 Recovered: 0 Presented: 462 Present mean us: 1177 Present max us: 9303 Sessions: 2 Security rejected: 0 Unsent: 0
+FPS: 30.75 Packets: 8096 Observed packet loss: 0.07% Frame loss: 0.20% Dropped: 1 frames Missing: 6 Expired: 0 Superseded: 1 Shutdown: 0 Skipped: 0 RTT: N/A Throughput: 6.89 Mbps Validated: 493 Corrupt: 0 Invalid: 0 Duplicates: 0 Stale: 1 Foreign: 0 Decode mean us: 4709 Waiting: 0 Keyframe requests: 1 Recovered: 0 Presented: 493 Present mean us: 1176 Present max us: 9303 Sessions: 2 Security rejected: 0 Unsent: 0
+FPS: 31.99 Packets: 8863 Observed packet loss: 0.07% Frame loss: 0.19% Dropped: 1 frames Missing: 6 Expired: 0 Superseded: 1 Shutdown: 0 Skipped: 0 RTT: N/A Throughput: 7.21 Mbps Validated: 525 Corrupt: 0 Invalid: 0 Duplicates: 0 Stale: 1 Foreign: 0 Decode mean us: 4785 Waiting: 0 Keyframe requests: 1 Recovered: 0 Presented: 525 Present mean us: 1176 Present max us: 9303 Sessions: 2 Security rejected: 0 Unsent: 0
+FPS: 32.00 Packets: 9658 Observed packet loss: 0.06% Frame loss: 0.18% Dropped: 1 frames Missing: 6 Expired: 0 Superseded: 1 Shutdown: 0 Skipped: 0 RTT: N/A Throughput: 7.47 Mbps Validated: 557 Corrupt: 0 Invalid: 0 Duplicates: 0 Stale: 1 Foreign: 0 Decode mean us: 4830 Waiting: 0 Keyframe requests: 1 Recovered: 0 Presented: 557 Present mean us: 1179 Present max us: 9303 Sessions: 2 Security rejected: 0 Unsent: 0
+FPS: 31.80 Packets: 10464 Observed packet loss: 0.06% Frame loss: 0.17% Dropped: 1 frames Missing: 6 Expired: 0 Superseded: 1 Shutdown: 0 Skipped: 0 RTT: N/A Throughput: 7.55 Mbps Validated: 589 Corrupt: 0 Invalid: 0 Duplicates: 0 Stale: 1 Foreign: 0 Decode mean us: 4877 Waiting: 0 Keyframe requests: 1 Recovered: 0 Presented: 589 Present mean us: 1180 Present max us: 9303 Sessions: 2 Security rejected: 0 Unsent: 0
+FPS: 30.99 Packets: 11216 Observed packet loss: 0.05% Frame loss: 0.16% Dropped: 1 frames Missing: 6 Expired: 0 Superseded: 1 Shutdown: 0 Skipped: 0 RTT: N/A Throughput: 7.08 Mbps Validated: 620 Corrupt: 0 Invalid: 0 Duplicates: 0 Stale: 1 Foreign: 0 Decode mean us: 4862 Waiting: 0 Keyframe requests: 1 Recovered: 0 Presented: 620 Present mean us: 1170 Present max us: 9303 Sessions: 2 Security rejected: 0 Unsent: 0
+FPS: 31.69 Packets: 11966 Observed packet loss: 0.05% Frame loss: 0.15% Dropped: 1 frames Missing: 6 Expired: 0 Superseded: 1 Shutdown: 0 Skipped: 0 RTT: N/A Throughput: 6.97 Mbps Validated: 652 Corrupt: 0 Invalid: 0 Duplicates: 0 Stale: 1 Foreign: 0 Decode mean us: 4878 Waiting: 0 Keyframe requests: 1 Recovered: 0 Presented: 652 Present mean us: 1166 Present max us: 9303 Sessions: 2 Security rejected: 0 Unsent: 0
+FPS: 31.70 Packets: 12752 Observed packet loss: 0.05% Frame loss: 0.15% Dropped: 1 frames Missing: 6 Expired: 0 Superseded: 1 Shutdown: 0 Skipped: 0 RTT: N/A Throughput: 7.30 Mbps Validated: 684 Corrupt: 0 Invalid: 0 Duplicates: 0 Stale: 1 Foreign: 0 Decode mean us: 4916 Waiting: 0 Keyframe requests: 1 Recovered: 0 Presented: 684 Present mean us: 1158 Present max us: 9303 Sessions: 2 Security rejected: 0 Unsent: 0
+FPS: 27.97 Packets: 13559 Observed packet loss: 0.04% Frame loss: 0.14% Dropped: 1 frames Missing: 6 Expired: 0 Superseded: 1 Shutdown: 0 Skipped: 0 RTT: N/A Throughput: 7.61 Mbps Validated: 712 Corrupt: 0 Invalid: 0 Duplicates: 0 Stale: 1 Foreign: 0 Decode mean us: 4981 Waiting: 0 Keyframe requests: 1 Recovered: 0 Presented: 712 Present mean us: 1151 Present max us: 9303 Sessions: 2 Security rejected: 0 Unsent: 0
+FPS: 30.96 Packets: 14294 Observed packet loss: 0.04% Frame loss: 0.13% Dropped: 1 frames Missing: 6 Expired: 0 Superseded: 1 Shutdown: 0 Skipped: 0 RTT: N/A Throughput: 6.91 Mbps Validated: 743 Corrupt: 0 Invalid: 0 Duplicates: 0 Stale: 1 Foreign: 0 Decode mean us: 5017 Waiting: 0 Keyframe requests: 1 Recovered: 0 Presented: 743 Present mean us: 1150 Present max us: 9303 Sessions: 2 Security rejected: 0 Unsent: 0
+FPS: 32.94 Packets: 15118 Observed packet loss: 0.04% Frame loss: 0.13% Dropped: 1 frames Missing: 6 Expired: 0 Superseded: 1 Shutdown: 0 Skipped: 0 RTT: N/A Throughput: 7.74 Mbps Validated: 776 Corrupt: 0 Invalid: 0 Duplicates: 0 Stale: 1 Foreign: 0 Decode mean us: 5057 Waiting: 0 Keyframe requests: 1 Recovered: 0 Presented: 776 Present mean us: 1143 Present max us: 9303 Sessions: 2 Security rejected: 0 Unsent: 0
+FPS: 30.91 Packets: 15905 Observed packet loss: 0.04% Frame loss: 0.12% Dropped: 1 frames Missing: 6 Expired: 0 Superseded: 1 Shutdown: 0 Skipped: 0 RTT: N/A Throughput: 7.40 Mbps Validated: 807 Corrupt: 0 Invalid: 0 Duplicates: 0 Stale: 1 Foreign: 0 Decode mean us: 5103 Waiting: 0 Keyframe requests: 1 Recovered: 0 Presented: 807 Present mean us: 1139 Present max us: 9303 Sessions: 2 Security rejected: 0 Unsent: 0
+FPS: 30.96 Packets: 16775 Observed packet loss: 0.04% Frame loss: 0.12% Dropped: 1 frames Missing: 6 Expired: 0 Superseded: 1 Shutdown: 0 Skipped: 0 RTT: N/A Throughput: 8.19 Mbps Validated: 838 Corrupt: 0 Invalid: 0 Duplicates: 0 Stale: 1 Foreign: 0 Decode mean us: 5139 Waiting: 0 Keyframe requests: 1 Recovered: 0 Presented: 838 Present mean us: 1133 Present max us: 9303 Sessions: 2 Security rejected: 0 Unsent: 0
+FPS: 30.98 Packets: 17651 Observed packet loss: 0.03% Frame loss: 0.11% Dropped: 1 frames Missing: 6 Expired: 0 Superseded: 1 Shutdown: 0 Skipped: 0 RTT: N/A Throughput: 8.26 Mbps Validated: 869 Corrupt: 0 Invalid: 0 Duplicates: 0 Stale: 1 Foreign: 0 Decode mean us: 5144 Waiting: 0 Keyframe requests: 1 Recovered: 0 Presented: 869 Present mean us: 1127 Present max us: 9303 Sessions: 2 Security rejected: 0 Unsent: 0
+FPS: 31.88 Packets: 18439 Observed packet loss: 0.03% Frame loss: 0.11% Dropped: 1 frames Missing: 6 Expired: 0 Superseded: 1 Shutdown: 0 Skipped: 0 RTT: N/A Throughput: 7.39 Mbps Validated: 901 Corrupt: 0 Invalid: 0 Duplicates: 0 Stale: 1 Foreign: 0 Decode mean us: 5171 Waiting: 0 Keyframe requests: 1 Recovered: 0 Presented: 901 Present mean us: 1123 Present max us: 9303 Sessions: 2 Security rejected: 0 Unsent: 0
+FPS: 33.96 Packets: 19246 Observed packet loss: 0.03% Frame loss: 0.11% Dropped: 1 frames Missing: 6 Expired: 0 Superseded: 1 Shutdown: 0 Skipped: 0 RTT: N/A Throughput: 7.57 Mbps Validated: 935 Corrupt: 0 Invalid: 0 Duplicates: 0 Stale: 1 Foreign: 0 Decode mean us: 5188 Waiting: 0 Keyframe requests: 1 Recovered: 0 Presented: 935 Present mean us: 1120 Present max us: 9303 Sessions: 2 Security rejected: 0 Unsent: 0
+FPS: 30.96 Packets: 19974 Observed packet loss: 0.03% Frame loss: 0.10% Dropped: 1 frames Missing: 6 Expired: 0 Superseded: 1 Shutdown: 0 Skipped: 0 RTT: N/A Throughput: 6.83 Mbps Validated: 966 Corrupt: 0 Invalid: 0 Duplicates: 0 Stale: 1 Foreign: 0 Decode mean us: 5195 Waiting: 0 Keyframe requests: 1 Recovered: 0 Presented: 966 Present mean us: 1116 Present max us: 9303 Sessions: 2 Security rejected: 0 Unsent: 0
+FPS: 32.88 Packets: 20829 Observed packet loss: 0.03% Frame loss: 0.10% Dropped: 1 frames Missing: 6 Expired: 0 Superseded: 1 Shutdown: 0 Skipped: 0 RTT: N/A Throughput: 8.05 Mbps Validated: 999 Corrupt: 0 Invalid: 0 Duplicates: 0 Stale: 7 Foreign: 0 Decode mean us: 5188 Waiting: 0 Keyframe requests: 1 Recovered: 0 Presented: 999 Present mean us: 1114 Present max us: 9303 Sessions: 2 Security rejected: 0 Unsent: 0
+FPS: 28.98 Packets: 21626 Observed packet loss: 0.03% Frame loss: 0.10% Dropped: 1 frames Missing: 6 Expired: 0 Superseded: 1 Shutdown: 0 Skipped: 0 RTT: N/A Throughput: 7.50 Mbps Validated: 1028 Corrupt: 0 Invalid: 0 Duplicates: 0 Stale: 7 Foreign: 0 Decode mean us: 5212 Waiting: 0 Keyframe requests: 1 Recovered: 0 Presented: 1028 Present mean us: 1112 Present max us: 9303 Sessions: 2 Security rejected: 0 Unsent: 0
+FPS: 31.98 Packets: 22343 Observed packet loss: 0.03% Frame loss: 0.09% Dropped: 1 frames Missing: 6 Expired: 0 Superseded: 1 Shutdown: 0 Skipped: 0 RTT: N/A Throughput: 6.73 Mbps Validated: 1060 Corrupt: 0 Invalid: 0 Duplicates: 0 Stale: 7 Foreign: 0 Decode mean us: 5225 Waiting: 0 Keyframe requests: 1 Recovered: 0 Presented: 1060 Present mean us: 1109 Present max us: 9303 Sessions: 2 Security rejected: 0 Unsent: 0
+FPS: 30.94 Packets: 23123 Observed packet loss: 0.03% Frame loss: 0.09% Dropped: 1 frames Missing: 6 Expired: 0 Superseded: 1 Shutdown: 0 Skipped: 0 RTT: N/A Throughput: 7.31 Mbps Validated: 1091 Corrupt: 0 Invalid: 0 Duplicates: 0 Stale: 7 Foreign: 0 Decode mean us: 5248 Waiting: 0 Keyframe requests: 1 Recovered: 0 Presented: 1091 Present mean us: 1107 Present max us: 9303 Sessions: 2 Security rejected: 0 Unsent: 0
+FPS: 31.70 Packets: 23911 Observed packet loss: 0.03% Frame loss: 0.09% Dropped: 1 frames Missing: 6 Expired: 0 Superseded: 1 Shutdown: 0 Skipped: 0 RTT: N/A Throughput: 7.33 Mbps Validated: 1123 Corrupt: 0 Invalid: 0 Duplicates: 0 Stale: 35 Foreign: 0 Decode mean us: 5269 Waiting: 0 Keyframe requests: 1 Recovered: 42 Presented: 1123 Present mean us: 1103 Present max us: 9303 Sessions: 2 Security rejected: 0 Unsent: 0
+FPS: 30.77 Packets: 24489 Observed packet loss: 0.02% Frame loss: 0.09% Dropped: 1 frames Missing: 6 Expired: 0 Superseded: 1 Shutdown: 0 Skipped: 0 RTT: N/A Throughput: 5.33 Mbps Validated: 1154 Corrupt: 0 Invalid: 0 Duplicates: 0 Stale: 35 Foreign: 0 Decode mean us: 5258 Waiting: 0 Keyframe requests: 1 Recovered: 42 Presented: 1154 Present mean us: 1102 Present max us: 9303 Sessions: 2 Security rejected: 0 Unsent: 0
+FPS: 30.93 Packets: 25080 Observed packet loss: 0.02% Frame loss: 0.08% Dropped: 1 frames Missing: 6 Expired: 0 Superseded: 1 Shutdown: 0 Skipped: 0 RTT: N/A Throughput: 5.53 Mbps Validated: 1185 Corrupt: 0 Invalid: 0 Duplicates: 0 Stale: 35 Foreign: 0 Decode mean us: 5255 Waiting: 0 Keyframe requests: 1 Recovered: 42 Presented: 1185 Present mean us: 1101 Present max us: 9303 Sessions: 2 Security rejected: 0 Unsent: 0
+FPS: 28.95 Packets: 25689 Observed packet loss: 0.02% Frame loss: 0.08% Dropped: 1 frames Missing: 6 Expired: 0 Superseded: 1 Shutdown: 0 Skipped: 0 RTT: N/A Throughput: 5.70 Mbps Validated: 1214 Corrupt: 0 Invalid: 0 Duplicates: 0 Stale: 35 Foreign: 0 Decode mean us: 5269 Waiting: 0 Keyframe requests: 1 Recovered: 42 Presented: 1214 Present mean us: 1102 Present max us: 9303 Sessions: 2 Security rejected: 0 Unsent: 0
+FPS: 32.66 Packets: 26414 Observed packet loss: 0.02% Frame loss: 0.08% Dropped: 1 frames Missing: 6 Expired: 0 Superseded: 1 Shutdown: 0 Skipped: 0 RTT: N/A Throughput: 6.74 Mbps Validated: 1247 Corrupt: 0 Invalid: 0 Duplicates: 0 Stale: 35 Foreign: 0 Decode mean us: 5289 Waiting: 0 Keyframe requests: 1 Recovered: 42 Presented: 1247 Present mean us: 1101 Present max us: 9303 Sessions: 2 Security rejected: 0 Unsent: 0
+FPS: 16.93 Packets: 26720 Observed packet loss: 0.02% Frame loss: 0.08% Dropped: 1 frames Missing: 6 Expired: 0 Superseded: 1 Shutdown: 0 Skipped: 0 RTT: N/A Throughput: 2.86 Mbps Validated: 1264 Corrupt: 0 Invalid: 0 Duplicates: 0 Stale: 35 Foreign: 0 Decode mean us: 5293 Waiting: 0 Keyframe requests: 1 Recovered: 42 Presented: 1264 Present mean us: 1100 Present max us: 9303 Sessions: 2 Security rejected: 0 Unsent: 0
+FPS: 5.96 Packets: 26873 Observed packet loss: 0.02% Frame loss: 0.08% Dropped: 1 frames Missing: 6 Expired: 0 Superseded: 1 Shutdown: 0 Skipped: 0 RTT: N/A Throughput: 1.43 Mbps Validated: 1270 Corrupt: 0 Invalid: 0 Duplicates: 0 Stale: 35 Foreign: 0 Decode mean us: 5294 Waiting: 0 Keyframe requests: 1 Recovered: 42 Presented: 1270 Present mean us: 1101 Present max us: 9303 Sessions: 2 Security rejected: 0 Unsent: 0
+FPS: 1.99 Packets: 26915 Observed packet loss: 0.02% Frame loss: 0.08% Dropped: 1 frames Missing: 6 Expired: 0 Superseded: 1 Shutdown: 0 Skipped: 0 RTT: N/A Throughput: 0.39 Mbps Validated: 1272 Corrupt: 0 Invalid: 0 Duplicates: 0 Stale: 35 Foreign: 0 Decode mean us: 5293 Waiting: 0 Keyframe requests: 1 Recovered: 42 Presented: 1272 Present mean us: 1101 Present max us: 9303 Sessions: 2 Security rejected: 0 Unsent: 0
+FPS: 2.98 Packets: 26972 Observed packet loss: 0.02% Frame loss: 0.08% Dropped: 1 frames Missing: 6 Expired: 0 Superseded: 1 Shutdown: 0 Skipped: 0 RTT: N/A Throughput: 0.52 Mbps Validated: 1275 Corrupt: 0 Invalid: 0 Duplicates: 0 Stale: 35 Foreign: 0 Decode mean us: 5294 Waiting: 0 Keyframe requests: 1 Recovered: 42 Presented: 1275 Present mean us: 1101 Present max us: 9303 Sessions: 2 Security rejected: 0 Unsent: 0
+FPS: 1.99 Packets: 27009 Observed packet loss: 0.02% Frame loss: 0.08% Dropped: 1 frames Missing: 6 Expired: 0 Superseded: 1 Shutdown: 0 Skipped: 0 RTT: N/A Throughput: 0.34 Mbps Validated: 1277 Corrupt: 0 Invalid: 0 Duplicates: 0 Stale: 35 Foreign: 0 Decode mean us: 5296 Waiting: 0 Keyframe requests: 1 Recovered: 42 Presented: 1277 Present mean us: 1102 Present max us: 9303 Sessions: 2 Security rejected: 0 Unsent: 0
+FPS: 3.00 Packets: 27073 Observed packet loss: 0.02% Frame loss: 0.08% Dropped: 1 frames Missing: 6 Expired: 0 Superseded: 1 Shutdown: 0 Skipped: 0 RTT: N/A Throughput: 0.61 Mbps Validated: 1280 Corrupt: 0 Invalid: 0 Duplicates: 0 Stale: 35 Foreign: 0 Decode mean us: 5298 Waiting: 0 Keyframe requests: 1 Recovered: 42 Presented: 1280 Present mean us: 1102 Present max us: 9303 Sessions: 2 Security rejected: 0 Unsent: 0
+FPS: 11.00 Packets: 27291 Observed packet loss: 0.02% Frame loss: 0.08% Dropped: 1 frames Missing: 6 Expired: 0 Superseded: 1 Shutdown: 0 Skipped: 0 RTT: N/A Throughput: 2.04 Mbps Validated: 1291 Corrupt: 0 Invalid: 0 Duplicates: 0 Stale: 35 Foreign: 0 Decode mean us: 5299 Waiting: 0 Keyframe requests: 1 Recovered: 42 Presented: 1291 Present mean us: 1101 Present max us: 9303 Sessions: 2 Security rejected: 0 Unsent: 0
+FPS: 2.98 Packets: 27365 Observed packet loss: 0.02% Frame loss: 0.08% Dropped: 1 frames Missing: 6 Expired: 0 Superseded: 1 Shutdown: 0 Skipped: 0 RTT: N/A Throughput: 0.69 Mbps Validated: 1294 Corrupt: 0 Invalid: 0 Duplicates: 0 Stale: 35 Foreign: 0 Decode mean us: 5297 Waiting: 0 Keyframe requests: 1 Recovered: 42 Presented: 1294 Present mean us: 1101 Present max us: 9303 Sessions: 2 Security rejected: 0 Unsent: 0
+FPS: 2.98 Packets: 27430 Observed packet loss: 0.02% Frame loss: 0.08% Dropped: 1 frames Missing: 6 Expired: 0 Superseded: 1 Shutdown: 0 Skipped: 0 RTT: N/A Throughput: 0.62 Mbps Validated: 1297 Corrupt: 0 Invalid: 0 Duplicates: 0 Stale: 35 Foreign: 0 Decode mean us: 5298 Waiting: 0 Keyframe requests: 1 Recovered: 42 Presented: 1297 Present mean us: 1101 Present max us: 9303 Sessions: 2 Security rejected: 0 Unsent: 0
+FPS: 7.99 Packets: 27638 Observed packet loss: 0.02% Frame loss: 0.08% Dropped: 1 frames Missing: 6 Expired: 0 Superseded: 1 Shutdown: 0 Skipped: 0 RTT: N/A Throughput: 1.96 Mbps Validated: 1305 Corrupt: 0 Invalid: 0 Duplicates: 0 Stale: 35 Foreign: 0 Decode mean us: 5299 Waiting: 0 Keyframe requests: 1 Recovered: 42 Presented: 1305 Present mean us: 1101 Present max us: 9303 Sessions: 2 Security rejected: 0 Unsent: 0
+FPS: 4.99 Packets: 27781 Observed packet loss: 0.02% Frame loss: 0.08% Dropped: 1 frames Missing: 6 Expired: 0 Superseded: 1 Shutdown: 0 Skipped: 0 RTT: N/A Throughput: 1.35 Mbps Validated: 1310 Corrupt: 0 Invalid: 0 Duplicates: 0 Stale: 35 Foreign: 0 Decode mean us: 5301 Waiting: 0 Keyframe requests: 1 Recovered: 42 Presented: 1310 Present mean us: 1101 Present max us: 9303 Sessions: 2 Security rejected: 0 Unsent: 0
+FPS: 5.99 Packets: 27930 Observed packet loss: 0.02% Frame loss: 0.08% Dropped: 1 frames Missing: 6 Expired: 0 Superseded: 1 Shutdown: 0 Skipped: 0 RTT: N/A Throughput: 1.40 Mbps Validated: 1316 Corrupt: 0 Invalid: 0 Duplicates: 0 Stale: 35 Foreign: 0 Decode mean us: 5299 Waiting: 0 Keyframe requests: 1 Recovered: 42 Presented: 1316 Present mean us: 1101 Present max us: 9303 Sessions: 2 Security rejected: 0 Unsent: 0
+FPS: 5.98 Packets: 28101 Observed packet loss: 0.02% Frame loss: 0.08% Dropped: 1 frames Missing: 6 Expired: 0 Superseded: 1 Shutdown: 0 Skipped: 0 RTT: N/A Throughput: 1.61 Mbps Validated: 1322 Corrupt: 0 Invalid: 0 Duplicates: 0 Stale: 35 Foreign: 0 Decode mean us: 5293 Waiting: 0 Keyframe requests: 1 Recovered: 42 Presented: 1322 Present mean us: 1102 Present max us: 9303 Sessions: 2 Security rejected: 0 Unsent: 0
+FPS: 5.98 Packets: 28263 Observed packet loss: 0.02% Frame loss: 0.08% Dropped: 1 frames Missing: 6 Expired: 0 Superseded: 1 Shutdown: 0 Skipped: 0 RTT: N/A Throughput: 1.52 Mbps Validated: 1328 Corrupt: 0 Invalid: 0 Duplicates: 0 Stale: 35 Foreign: 0 Decode mean us: 5288 Waiting: 0 Keyframe requests: 1 Recovered: 42 Presented: 1328 Present mean us: 1102 Present max us: 9303 Sessions: 2 Security rejected: 0 Unsent: 0
+FPS: 5.99 Packets: 28425 Observed packet loss: 0.02% Frame loss: 0.07% Dropped: 1 frames Missing: 6 Expired: 0 Superseded: 1 Shutdown: 0 Skipped: 0 RTT: N/A Throughput: 1.53 Mbps Validated: 1334 Corrupt: 0 Invalid: 0 Duplicates: 0 Stale: 44 Foreign: 0 Decode mean us: 5287 Waiting: 0 Keyframe requests: 1 Recovered: 42 Presented: 1334 Present mean us: 1102 Present max us: 9303 Sessions: 2 Security rejected: 0 Unsent: 0
+FPS: 7.98 Packets: 28658 Observed packet loss: 0.02% Frame loss: 0.07% Dropped: 1 frames Missing: 6 Expired: 0 Superseded: 1 Shutdown: 0 Skipped: 0 RTT: N/A Throughput: 2.19 Mbps Validated: 1342 Corrupt: 0 Invalid: 0 Duplicates: 0 Stale: 44 Foreign: 0 Decode mean us: 5289 Waiting: 0 Keyframe requests: 1 Recovered: 42 Presented: 1342 Present mean us: 1102 Present max us: 9303 Sessions: 2 Security rejected: 0 Unsent: 0
+FPS: 2.98 Packets: 28720 Observed packet loss: 0.02% Frame loss: 0.07% Dropped: 1 frames Missing: 6 Expired: 0 Superseded: 1 Shutdown: 0 Skipped: 0 RTT: N/A Throughput: 0.58 Mbps Validated: 1345 Corrupt: 0 Invalid: 0 Duplicates: 0 Stale: 44 Foreign: 0 Decode mean us: 5290 Waiting: 0 Keyframe requests: 1 Recovered: 42 Presented: 1345 Present mean us: 1103 Present max us: 9303 Sessions: 2 Security rejected: 0 Unsent: 0
+FPS: 2.99 Packets: 28834 Observed packet loss: 0.02% Frame loss: 0.07% Dropped: 1 frames Missing: 6 Expired: 0 Superseded: 1 Shutdown: 0 Skipped: 0 RTT: N/A Throughput: 1.08 Mbps Validated: 1348 Corrupt: 0 Invalid: 0 Duplicates: 0 Stale: 44 Foreign: 0 Decode mean us: 5292 Waiting: 0 Keyframe requests: 1 Recovered: 42 Presented: 1348 Present mean us: 1103 Present max us: 9303 Sessions: 2 Security rejected: 0 Unsent: 0
+FPS: 2.99 Packets: 28926 Observed packet loss: 0.02% Frame loss: 0.07% Dropped: 1 frames Missing: 6 Expired: 0 Superseded: 1 Shutdown: 0 Skipped: 0 RTT: N/A Throughput: 0.86 Mbps Validated: 1351 Corrupt: 0 Invalid: 0 Duplicates: 0 Stale: 44 Foreign: 0 Decode mean us: 5292 Waiting: 0 Keyframe requests: 1 Recovered: 42 Presented: 1351 Present mean us: 1103 Present max us: 9303 Sessions: 2 Security rejected: 0 Unsent: 0
+FPS: 1.99 Packets: 28955 Observed packet loss: 0.02% Frame loss: 0.07% Dropped: 1 frames Missing: 6 Expired: 0 Superseded: 1 Shutdown: 0 Skipped: 0 RTT: N/A Throughput: 0.27 Mbps Validated: 1353 Corrupt: 0 Invalid: 0 Duplicates: 0 Stale: 44 Foreign: 0 Decode mean us: 5292 Waiting: 0 Keyframe requests: 1 Recovered: 42 Presented: 1353 Present mean us: 1103 Present max us: 9303 Sessions: 2 Security rejected: 0 Unsent: 0
+FPS: 0.00 Packets: 28955 Observed packet loss: 0.02% Frame loss: 0.07% Dropped: 1 frames Missing: 6 Expired: 0 Superseded: 1 Shutdown: 0 Skipped: 0 RTT: N/A Throughput: 0.00 Mbps Validated: 1353 Corrupt: 0 Invalid: 0 Duplicates: 0 Stale: 44 Foreign: 0 Decode mean us: 5292 Waiting: 0 Keyframe requests: 1 Recovered: 42 Presented: 1353 Present mean us: 1103 Present max us: 9303 Sessions: 2 Security rejected: 0 Unsent: 0

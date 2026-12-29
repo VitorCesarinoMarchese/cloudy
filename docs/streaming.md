@@ -149,5 +149,10 @@ settings, not to predict the cost of sharing a screen. The
 The same codec test passes with NVENC and NVDEC on a GTX 1660 Ti with driver
 620.85.02, including 1920×1080 dependent frames.
 
-Not tested yet: full-resolution capture with the software encoder, and a 1080p
-stream between two machines.
+A real 1920×1080 screen streamed between two Linux PCs for 60 seconds at up to 30 FPS,
+encrypted over Tailscale, with the software codec and `--adaptive 4000`. The bitrate rose
+to 8,000 kbps. The receiver showed 1,353 of 1,354 frames, and 42 lost packets were
+recovered by resending. See the [log](../benchmarks/results/two-machine-1080p-live.log).
+The link was good in that run; heavy loss was only tested in simulation.
+
+Not tested yet: a two-machine stream of a real screen at 60 FPS or with a GPU codec.
