@@ -59,15 +59,32 @@ they do not provide authentication in plaintext mode. The optional
 monotonic time. It compares cumulative counter differences between accepted
 reports and applies these rules:
 
-- Reduce the current target by 25% when observed packet loss reaches 2%, frame
-  loss reaches 5%, corruption increases, or RTT rises more than 50 ms above
-  the session minimum. Reductions are at least 500 ms apart.
+- Reduce the current target by 25% when at least 10% of packets are lost, corruption
+  increases, or three replies in a row take more than 50 ms longer than the session
+  minimum. Loss counts over about one second, or one report if it is severe, and a
+  frame that vanished whole counts as one packet. Reductions are at least 500 ms apart.
+- Reduce it too when at least 2% are lost while two replies in a row take more than
+  30 ms longer than the minimum. A full link both loses and delays packets.
+- Hold the target when a report shows only one of those, 2% loss or a late reply. Wi-Fi loses
+  and delays a few packets at any bitrate, so sending less would not help.
 - Increase by 64 kbps, or by one sixteenth of the target if that is more, after four consecutive reports below those thresholds
   with completed frames, at least one second after the last change.
 - When feedback is absent for one second, reduce by 25%, at most once per
   second. This also covers total loss before any report arrives.
 - Clamp every target to 128 through 8,000 kbps. Never queue missed frames or
   retransmit damaged video.
+
+A captured screen also shrinks when the target is too low for it. A 1920×1080 keyframe
+at 128 kbps came out 93% blank, because even H.264's coarsest setting did not fit.
+`StreamSize` therefore keeps at least half a bit per pixel and second, by streaming at
+2/3, 1/2, or 1/3 of the width and height. It grows again once there is half as much to
+spare. A still screen stays small until it next changes. Synthetic video keeps its size.
+
+`benchmarks/lossy_link.py` streams a test screen through a simulated Wi-Fi link. With
+4% loss and stalls of up to 150 ms on a 10,000 kbps link, the target used to fall from
+4,000 to 128 kbps. It now never went below 4,000 in four 20-second runs. About a fifth of
+the frames are still lost, because there is no retransmission, and each loss costs a
+blurry keyframe.
 
 The first accepted report establishes a counter baseline. It does not infer
 an interval loss rate. Empty intervals cannot trigger an increase. A restarted

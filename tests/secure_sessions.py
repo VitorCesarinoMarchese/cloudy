@@ -222,24 +222,26 @@ def receiver_restart(run):
     print('PASS: receiver restart; sender reconnected and adaptive feedback established a fresh baseline')
 
 
-def network_outage(run):
-    client, client_log, receiver = run.client(7)
+def network_outage(run, seconds, reconnects):
+    client, client_log, receiver = run.client(7 + int(seconds))
     proxy = Proxy(receiver)
     try:
-        host, host_log = run.host(proxy.address, 150)
+        host, host_log = run.host(proxy.address, 150 + 30 * int(seconds))
         require(proxy.media.wait(timeout=5), 'encrypted media did not start')
         time.sleep(0.8)
         proxy.blackhole = True
-        time.sleep(1.5)
+        time.sleep(seconds)
         proxy.blackhole = False
         host_text = run.finish(host, host_log)
         text = run.finish(client, client_log)
-        require(60 < count(text, 'Validated') < 150 and count(text, 'Corrupt') == 0, text)
-        require(count(host_text, 'Sessions') >= 2 and count(text, 'Sessions') >= 2, (host_text, text))
-        require(count(host_text, 'Unsent') > 0, 'reconnection did not discard pending media')
+        require(60 < count(text, 'Validated') < 150 + 30 * int(seconds) and count(text, 'Corrupt') == 0, text)
+        sessions = count(host_text, 'Sessions'), count(text, 'Sessions')
+        require(min(sessions) >= 2 if reconnects else sessions == (1, 1), (host_text, text))
+        require((count(host_text, 'Unsent') > 0) == reconnects, host_text)
         if run.view:
             require(count(text, 'Presented') == count(text, 'Validated'), text)
-        print('PASS: complete bidirectional outage; authenticated reconnection and decoded video resumed')
+        print(f'PASS: {seconds} s without any packets; decoded video resumed '
+              f'{"after authenticated reconnection" if reconnects else "in the same session"}')
     finally:
         proxy.close()
 
@@ -325,7 +327,8 @@ def main():
         try:
             sender_restart(run)
             receiver_restart(run)
-            network_outage(run)
+            network_outage(run, 1.5, reconnects=False)
+            network_outage(run, 4, reconnects=True)
             reject_keys(run)
             raw_heartbeat(run)
         finally:

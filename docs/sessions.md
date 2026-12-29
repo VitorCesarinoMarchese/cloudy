@@ -51,7 +51,7 @@ from the first packet.
 
 To recover from a process restart, keep the other process running and restart
 the stopped process with the same address, receiver port, and key. The sender
-detects missing heartbeat replies within about one second and negotiates a
+learns from the next heartbeat, or after three seconds of silence, and negotiates a
 fresh session. Recovery continues within the sender's existing frame or time
 limit. Frames produced during reconnection are discarded rather than queued.
 A restarted sender can replace an idle session after one second without

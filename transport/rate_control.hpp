@@ -3,11 +3,15 @@
 #include "protocol/feedback.hpp"
 #include <algorithm>
 #include <stdexcept>
+#include <utility>
 namespace larp {
 class RateControl {
     std::uint64_t session_, sequence_ = 0, last_sequence_ = 0;
     std::array<Probe, 8> probes_{};
     std::optional<Feedback> previous_;
+    std::array<std::uint64_t, 3> recent_rtt_{};
+    std::array<FeedbackCounters, 4> recent_{}; // About one second.
+    std::size_t recent_count_ = 0;
     std::uint64_t next_probe_ = 0, last_feedback_, last_change_, minimum_rtt_ = 0;
     unsigned clean_ = 0;
     std::uint32_t bitrate_;
@@ -15,6 +19,15 @@ class RateControl {
         bitrate_ = std::max(min_bitrate, bitrate_ * 3 / 4);
         last_change_ = now;
         clean_ = 0;
+        recent_count_ = 0; // Do not count the same losses twice.
+    }
+    // At least 10% lost, and too many to be bad luck in a small sample. A frame that
+    // vanished whole lost at least one packet, but is not in the packet counters.
+    static bool heavy_loss(const FeedbackCounters &now, const FeedbackCounters &before,
+                           std::uint64_t least) {
+        const auto skipped = now.skipped - before.skipped;
+        const auto lost = now.missing - before.missing + skipped;
+        return lost >= least && lost * 10 >= now.expected - before.expected + skipped;
     }
 
   public:
@@ -66,7 +79,8 @@ class RateControl {
                 return false;
             }
         }
-        rtt_us = now - p.sent_us;
+        const auto last_rtt = std::exchange(rtt_us, now - p.sent_us);
+        recent_rtt_[reports % recent_rtt_.size()] = rtt_us;
         minimum_rtt_ = reports ? std::min(minimum_rtt_, rtt_us) : rtt_us;
         last_feedback_ = now;
         last_sequence_ = p.sequence;
@@ -83,12 +97,26 @@ class RateControl {
                                           : 0;
             throughput_mbps = static_cast<double>(a.bytes - b.bytes) * 8.0 /
                               static_cast<double>(report.received_us - previous_->received_us);
-            const bool congestion = packet_loss >= 2 || frame_loss >= 5 || a.corrupt > b.corrupt ||
-                                    rtt_us > minimum_rtt_ + 50000;
+            // Wi-Fi loses a few packets, and delays some, at any bitrate. One lost packet
+            // costs a whole frame, so frame loss says little.
+            const auto oldest = std::min(recent_count_, recent_.size());
+            const bool lossy =
+                heavy_loss(a, b, 8) ||
+                (oldest && heavy_loss(a, recent_[(recent_count_ - oldest) % recent_.size()], 5));
+            // A queue delays every packet, so even the fastest of the recent replies.
+            const bool queued = reports >= recent_rtt_.size() &&
+                                *std::ranges::min_element(recent_rtt_) > minimum_rtt_ + 50000;
+            // A full link both loses and delays packets. Its queue may be short.
+            const auto last_rtts = std::min(rtt_us, last_rtt);
+            const bool full = packet_loss >= 2 && last_rtts > minimum_rtt_ + 30000;
+            const bool congestion = lossy || full || a.corrupt > b.corrupt || queued;
+            const bool uncertain = packet_loss >= 2 || rtt_us > minimum_rtt_ + 50000;
             if (congestion) {
                 clean_ = 0;
                 if (now - last_change_ >= 500000)
                     decrease(now);
+            } else if (uncertain) {
+                clean_ = 0;
             } else if (completed && ++clean_ >= 4 && now - last_change_ >= 1000000) {
                 bitrate_ = std::min(max_bitrate, bitrate_ + std::max(64000U, bitrate_ / 16));
                 last_change_ = now;
@@ -96,6 +124,7 @@ class RateControl {
             } else if (!completed)
                 clean_ = 0;
         }
+        recent_[recent_count_++ % recent_.size()] = report.counters;
         previous_ = report;
         return true;
     }
