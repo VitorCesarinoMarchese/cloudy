@@ -337,7 +337,10 @@ class PipeWireCapture final : public ScreenCapture {
         if (!core_)
             throw std::runtime_error("cannot connect to portal PipeWire remote");
         auto *properties = pw_properties_new(PW_KEY_MEDIA_TYPE, "Video", PW_KEY_MEDIA_CATEGORY,
-                                             "Capture", PW_KEY_MEDIA_ROLE, "Screen", nullptr);
+                                             "Capture", PW_KEY_MEDIA_ROLE, "Screen",
+                                             // If the screen goes away, report an error. Never
+                                             // wait for, or show, another video source.
+                                             PW_KEY_NODE_DONT_RECONNECT, "true", nullptr);
         if (!properties)
             throw std::runtime_error("cannot allocate PipeWire properties");
         const auto serial = portal_ ? portal_->serial() : std::string();
