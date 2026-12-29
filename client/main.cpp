@@ -8,6 +8,7 @@
 #include "transport/reassembly.hpp"
 #include "transport/resend_buffer.hpp"
 #include "transport/session.hpp"
+#include "render/frame_pipe.hpp"
 #ifdef LARP_RENDER
 #include "render/window.hpp"
 #endif
@@ -15,14 +16,17 @@
 #include <fstream>
 #include <iomanip>
 #include <iostream>
+#include <utility>
 #include <vector>
 int main(int argc, char **argv) {
     try {
         larp::take_stop_on_eof(argc, argv);
         const auto network = larp::take_network_options(argc, argv, larp::SessionRole::receiver);
         const std::string_view mode = argc > 1 ? argv[1] : "";
-        const bool view_mode = mode == "--view-h264" || mode == "--view-raw";
-        const bool h264_mode = mode == "--h264" || mode == "--view-h264";
+        const bool pipe_mode = mode == "--pipe-h264";
+        const bool window_mode = mode == "--view-h264" || mode == "--view-raw";
+        const bool view_mode = window_mode || pipe_mode;
+        const bool h264_mode = mode == "--h264" || mode == "--view-h264" || pipe_mode;
         const auto backend =
             h264_mode ? larp::take_codec_option(argc, argv) : larp::CodecBackend::software;
         const bool raw_mode = h264_mode || mode == "--raw" || mode == "--view-raw";
@@ -31,7 +35,7 @@ int main(int argc, char **argv) {
             std::cerr << "Usage: larp-client BIND_IPv4 PORT SECONDS [FRAME_TIMEOUT_MS]\n"
                          "       larp-client --raw|--h264 BIND_IPv4 PORT SECONDS OUTPUT.ppm "
                          "[FRAME_TIMEOUT_MS] [--codec software|nvidia|vaapi]\n"
-                         "       larp-client --view-raw|--view-h264 BIND_IPv4 PORT SECONDS "
+                         "       larp-client --view-raw|--view-h264|--pipe-h264 BIND_IPv4 PORT SECONDS "
                          "[FRAME_TIMEOUT_MS] [--codec software|nvidia|vaapi]\n"
                          "       Secure modes also require --key-file PATH --peer IPv4\n"
                          "       With --connect instead of --peer, the address is the host's\n";
@@ -43,11 +47,18 @@ int main(int argc, char **argv) {
             argv[1 + offset], static_cast<std::uint16_t>(number(argv[2 + offset], 0, 65535)));
         const auto seconds = number(argv[3 + offset], 1, 86400);
         const auto timeout_ms = argc == required + 1 ? number(argv[required], 1, 1000) : 100;
+        std::unique_ptr<FramePipe> pipe;
+        if (pipe_mode) {
+            if (backend != CodecBackend::software)
+                throw std::invalid_argument("--pipe-h264 needs --codec software");
+            std::cout.rdbuf(std::cerr.rdbuf()); // Standard output carries only pictures.
+            pipe = std::make_unique<FramePipe>();
+        }
 #ifdef LARP_RENDER
-        auto window = view_mode ? std::make_unique<VideoWindow>() : nullptr;
+        auto window = window_mode ? std::make_unique<VideoWindow>() : nullptr;
         std::uint64_t window_time = 0;
 #else
-        if (view_mode)
+        if (window_mode)
             throw std::runtime_error("live preview requires a build with LARP_RENDER=ON");
 #endif
         SessionSocket socket(network.local(local, SessionRole::receiver), SessionRole::receiver, network);
@@ -65,6 +76,7 @@ int main(int argc, char **argv) {
         bool dependent_stream = false;
         std::uint64_t decode_us = 0, decode_attempts = 0;
         std::uint64_t presented = 0, present_us = 0, present_max_us = 0;
+        std::uint64_t shown_at = 0, longest_gap_us = 0; // Since the last report.
         std::optional<Endpoint> peer;
         std::array<std::byte, datagram_size> wire{};
         std::uint64_t packets = 0, bytes = 0, valid = 0, corrupt = 0, foreign = 0;
@@ -109,7 +121,10 @@ int main(int argc, char **argv) {
             if (view_mode)
                 std::cout << " Presented: " << presented
                           << " Present mean us: " << (presented ? present_us / presented : 0)
-                          << " Present max us: " << present_max_us;
+                          << " Present max us: " << present_max_us
+                          << " Longest gap ms: " << std::exchange(longest_gap_us, 0) / 1000;
+            if (pipe)
+                std::cout << " Superseded pictures: " << pipe->superseded();
             if (socket.secured())
                 std::cout << " Sessions: " << socket.generation()
                           << " Security rejected: " << socket.rejected()
@@ -162,6 +177,10 @@ int main(int argc, char **argv) {
                             throw std::runtime_error("cannot write capture snapshot");
                         std::cout << "Snapshot: " << raw->width << 'x' << raw->height << '\n';
                     }
+                    if (pipe && video) {
+                        pipe->present(*video);
+                        ++presented;
+                    }
 #ifdef LARP_RENDER
                     if (window && (raw || video)) {
                         const auto before = now_us();
@@ -184,9 +203,13 @@ int main(int argc, char **argv) {
                 }
                 if (skipped)
                     ++waiting;
-                else if (correct)
+                else if (correct) {
                     ++valid;
-                else
+                    const auto shown = now_us();
+                    if (shown_at)
+                        longest_gap_us = std::max(longest_gap_us, shown - shown_at);
+                    shown_at = shown;
+                } else
                     ++corrupt;
             }
         };

@@ -1,9 +1,11 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod engine;
+mod fit;
 mod invite;
 mod setup;
 mod sky;
 mod stream;
+mod video;
 
 use eframe::egui::{
     self, Align, Color32, CursorIcon, FontData, FontDefinitions, FontFamily, FontId, IconData, Label, Layout,
@@ -11,10 +13,12 @@ use eframe::egui::{
     Theme, ViewportCommand, WidgetInfo, pos2, vec2,
 };
 use eframe::egui::{ScrollArea, text::LayoutJob};
+use fit::Fit;
 use invite::Invite;
 use sky::{CREAM, INK, Sky};
 use std::{sync::Arc, time::Duration};
 use stream::{Stage, Stream};
+use video::{Renderer, Screen};
 
 const TEAL: Color32 = Color32::from_rgb(18, 92, 104);
 const MIST: Color32 = Color32::from_rgb(219, 229, 216);
@@ -26,6 +30,12 @@ const WINDOW: [f32; 2] = [460.0, 620.0];
 /// Points per dither dot.
 const DOT: f32 = 2.0;
 const SKY_HEIGHT: f32 = 276.0;
+/// The room that the controls need below the sky, and the status alone.
+const CONTROLS: f32 = 344.0;
+const STATUS: f32 = 190.0;
+const COLUMN: f32 = 404.0;
+/// Seconds that the video controls stay after the mouse moved.
+const LINGER: f32 = 2.5;
 const CODE_HEIGHT: f32 = 88.0;
 const MARGIN: f32 = 28.0;
 /// The pixel font is drawn for multiples of 11.
@@ -47,6 +57,9 @@ struct App {
     error: Option<String>,
     sky: Sky,
     clouds: TextureHandle,
+    renderer: Renderer,
+    /// Set once the window grew for a video.
+    fit: Option<Fit>,
 }
 
 fn main() -> eframe::Result {
@@ -61,7 +74,16 @@ fn main() -> eframe::Result {
             .with_app_id("larp")
             .with_icon(icon)
             .with_inner_size(WINDOW)
-            .with_resizable(false),
+            .with_resizable(false)
+            // It never is transparent. But Hyprland can hand an opaque full-screen window
+            // straight to the monitor, and its other windows flickered after that ended.
+            .with_transparent(cfg!(target_os = "linux")),
+        // Pictures are drawn when they arrive, as in larp-client. On Wayland, the compositor
+        // paces the window either way.
+        glow_options: eframe::egui_glow::GlowConfiguration {
+            vsync: false,
+            ..Default::default()
+        },
         ..Default::default()
     };
     eframe::run_native(
@@ -69,6 +91,8 @@ fn main() -> eframe::Result {
         options,
         Box::new(|cc| {
             style(&cc.egui_ctx);
+            let gl = cc.gl.as_ref().ok_or("LARP needs OpenGL")?;
+            let renderer = Renderer::new(gl)?;
             let sky = Sky::new((WINDOW[0] / DOT) as usize, (SKY_HEIGHT / DOT) as usize);
             let clouds = cc
                 .egui_ctx
@@ -82,6 +106,8 @@ fn main() -> eframe::Result {
                 error: None,
                 sky,
                 clouds,
+                renderer,
+                fit: None,
             }))
         }),
     )
@@ -207,7 +233,7 @@ impl App {
         self.error(ui);
         ui.horizontal(|ui| {
             ui.label("You both need Tailscale.");
-            ui.hyperlink_to("Get it", TAILSCALE_DOWNLOAD);
+            web_link(ui, "Get it", TAILSCALE_DOWNLOAD);
         });
     }
 
@@ -257,20 +283,34 @@ impl App {
         }
     }
 
-    /// The clouds drift while the window is in use, and rest otherwise.
-    fn sky(&mut self, ui: &egui::Ui) {
+    /// Draws the sky and returns where the controls go. The clouds drift while the window is
+    /// in use, and rest otherwise.
+    fn sky(&mut self, ui: &egui::Ui) -> Rect {
+        let window = ui.max_rect();
+        let height = match self.page {
+            Page::Watch(_) => window.height() - STATUS,
+            _ => SKY_HEIGHT.min(window.height() - CONTROLS),
+        }
+        .max(60.0);
+        let dots = (
+            (window.width() / DOT).ceil() as usize,
+            (height / DOT).ceil() as usize,
+        );
         let (time, focused) = ui.input(|input| (input.time, input.focused));
-        if focused {
+        let resized = self.sky.size() != dots;
+        if resized {
+            self.sky = Sky::new(dots.0, dots.1);
+        }
+        if focused || resized {
             self.clouds
                 .set(self.sky.draw(time as f32), TextureOptions::NEAREST);
+        }
+        if focused {
             ui.ctx().request_repaint_after(Duration::from_millis(200));
         }
-        let origin = ui.max_rect().min;
-        let picture = Rect::from_min_size(origin, vec2(WINDOW[0], SKY_HEIGHT));
-        let whole = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
-        ui.painter()
-            .image(self.clouds.id(), picture, whole, Color32::WHITE);
-        let logo = origin + vec2(MARGIN, 20.0);
+        ui.painter().rect_filled(window, 0, CREAM);
+        let picture = self.paint_clouds(ui, window.min);
+        let logo = window.min + vec2(MARGIN, 20.0);
         ui.painter().text(
             logo,
             egui::Align2::LEFT_TOP,
@@ -278,6 +318,85 @@ impl App {
             FontId::proportional(LOGO),
             CREAM,
         );
+        let width = COLUMN.min(window.width() - 2.0 * MARGIN);
+        let top = pos2(window.center().x - width / 2.0, picture.max.y + 12.0);
+        Rect::from_min_max(top, pos2(top.x + width, window.max.y))
+    }
+
+    fn paint_clouds(&self, ui: &egui::Ui, corner: egui::Pos2) -> Rect {
+        let (width, height) = self.sky.size();
+        let picture = Rect::from_min_size(corner, vec2(width as f32, height as f32) * DOT);
+        let whole = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
+        ui.painter()
+            .image(self.clouds.id(), picture, whole, Color32::WHITE);
+        picture
+    }
+
+    /// Gives a video a window of its own shape, and takes it back afterwards.
+    fn fit_window(&mut self, context: &egui::Context) {
+        if let Page::Watch(stream) = &self.page {
+            if let Some((width, height)) = stream.screen.size() {
+                let video = vec2(width as f32, height as f32);
+                self.fit
+                    .get_or_insert_with(|| Fit::new(context, video))
+                    .follow(context, video);
+            }
+        } else if self.fit.take().is_some() {
+            for command in [
+                ViewportCommand::Fullscreen(false),
+                ViewportCommand::InnerSize(WINDOW.into()),
+                // This allows only the current size, which Hyprland has not changed yet.
+                ViewportCommand::Resizable(false),
+                ViewportCommand::MinInnerSize(WINDOW.into()),
+                ViewportCommand::MaxInnerSize(WINDOW.into()),
+            ] {
+                context.send_viewport_cmd(command);
+            }
+        }
+    }
+
+    /// The video over the whole window. True when the user is done watching.
+    fn video(&mut self, ui: &mut egui::Ui, screen: Screen) -> bool {
+        let window = ui.max_rect();
+        let whole = ui.interact(window, ui.scope_id().with("video"), Sense::CLICK);
+        let context = ui.ctx().clone();
+        let (fullscreen, by_key) = ui.input(|input| {
+            let fullscreen = input.viewport().fullscreen.unwrap_or(false);
+            let leave = fullscreen && input.key_pressed(egui::Key::Escape);
+            (fullscreen, leave || input.key_pressed(egui::Key::F))
+        });
+        ui.painter().rect_filled(window, 0, INK); // Seen only if the window has another shape.
+        self.renderer.show(ui, window, &screen);
+        let mut toggle = by_key || whole.double_clicked();
+        let bar = Rect::from_center_size(
+            pos2(window.center().x, window.max.y - 50.0),
+            vec2(COLUMN.min(window.width() - 32.0), 52.0),
+        );
+        let (still, inside, on_bar) = ui.input(|input| {
+            let pointer = &input.pointer;
+            let on_bar = pointer.hover_pos().is_some_and(|position| bar.contains(position));
+            (pointer.time_since_last_movement(), pointer.has_pointer(), on_bar)
+        });
+        let by_keyboard = context.memory(|memory| memory.focused().is_some())
+            || ui.input(|input| input.key_pressed(egui::Key::Tab));
+        let mut done = false;
+        if (inside && still < LINGER) || on_bar || by_keyboard {
+            context.request_repaint_after(Duration::from_secs_f32((LINGER - still).max(0.1)));
+            ui.painter().rect_filled(bar.expand(6.0), 0, CREAM); // Visible on any picture.
+            ui.scope_builder(egui::UiBuilder::new().max_rect(bar), |ui| {
+                ui.columns(2, |columns| {
+                    let text = if fullscreen { "Window" } else { "Full screen" };
+                    toggle |= button(&mut columns[0], text, false, 52.0).clicked();
+                    done = button(&mut columns[1], "Stop", true, 52.0).clicked();
+                });
+            });
+        } else if inside {
+            context.set_cursor_icon(CursorIcon::None);
+        }
+        if toggle {
+            context.send_viewport_cmd(ViewportCommand::Fullscreen(!fullscreen));
+        }
+        done
     }
 
     /// Follows the running stream, and returns home when it ends.
@@ -296,6 +415,28 @@ impl App {
     }
 }
 
+/// egui's own links ask xdg-settings for the browser, which can name an unrelated program.
+/// xdg-open follows the desktop's default.
+fn web_link(ui: &mut egui::Ui, text: &str, url: &str) -> egui::Response {
+    let link = ui.link(text);
+    if link.clicked() && !(cfg!(target_os = "linux") && open_with_desktop(url)) {
+        ui.ctx().open_url(egui::OpenUrl::new_tab(url));
+    }
+    link
+}
+
+fn open_with_desktop(url: &str) -> bool {
+    use std::process::{Command, Stdio};
+    let mut command = Command::new("xdg-open");
+    command.arg(url).stdin(Stdio::null()).stdout(Stdio::null());
+    let Ok(mut opener) = command.spawn() else {
+        return false;
+    };
+    // It can last as long as the browser, so something has to wait for it.
+    std::thread::spawn(move || opener.wait());
+    true
+}
+
 fn status(ui: &mut egui::Ui, stage: Stage) {
     let (title, detail) = stage.text();
     let color = if stage.live() { TEAL } else { INK };
@@ -304,22 +445,34 @@ fn status(ui: &mut egui::Ui, stage: Stage) {
 }
 
 impl eframe::App for App {
-    fn logic(&mut self, _ctx: &egui::Context, _frame: &mut eframe::Frame) {
+    fn logic(&mut self, context: &egui::Context, _frame: &mut eframe::Frame) {
         self.update();
+        self.fit_window(context);
+    }
+
+    fn clear_color(&self, _: &egui::Visuals) -> [f32; 4] {
+        INK.to_normalized_gamma_f32()
+    }
+
+    fn on_exit(&mut self, gl: Option<&eframe::glow::Context>) {
+        if let Some(gl) = gl {
+            self.renderer.destroy(gl);
+        }
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        self.sky(ui);
-        let content = ui
-            .max_rect()
-            .shrink2(vec2(MARGIN, 0.0))
-            .with_min_y(ui.max_rect().min.y + SKY_HEIGHT + 12.0);
-        ui.painter().rect_filled(
-            ui.max_rect().with_min_y(ui.max_rect().min.y + SKY_HEIGHT),
-            0,
-            CREAM,
-        );
-        ui.scope_builder(egui::UiBuilder::new().max_rect(content), |ui| {
+        if let Page::Watch(stream) = &self.page
+            && stream.screen.size().is_some()
+        {
+            let screen = stream.screen.clone();
+            if self.video(ui, screen) {
+                self.page = Page::Home;
+                self.fit_window(ui.ctx());
+            }
+            return;
+        }
+        let controls = self.sky(ui);
+        ui.scope_builder(egui::UiBuilder::new().max_rect(controls), |ui| {
             let (mut back, mut fresh) = (false, false);
             match &mut self.page {
                 Page::Home => self.home(ui),
@@ -347,7 +500,7 @@ impl eframe::App for App {
                         RichText::new("Keep the code private. Anyone who has it can watch."),
                     );
                     ui.horizontal(|ui| {
-                        ui.hyperlink_to("Add a friend", TAILSCALE_MACHINES)
+                        web_link(ui, "Add a friend", TAILSCALE_MACHINES)
                             .on_hover_text("Share this PC with them on Tailscale, once.");
                         ui.add_space(12.0);
                         fresh = ui

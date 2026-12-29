@@ -1,10 +1,12 @@
 //! Runs the C++ programs that capture, send, receive and show the video.
+use crate::video::Screen;
 use std::{
     io::{BufRead, BufReader, Read},
     path::PathBuf,
     process::{Child, Command, Stdio},
     sync::mpsc::{Receiver, Sender, channel},
     thread,
+    time::Duration,
 };
 
 /// The programs sit next to this one. LARP_BIN points elsewhere during development.
@@ -48,11 +50,13 @@ pub struct Process {
 }
 
 impl Process {
-    /// wake runs on another thread after each line and when the program ends.
+    /// wake runs on another thread after each line and when the program ends. With a screen,
+    /// standard output carries pictures for it, and the lines come from standard error.
     pub fn start(
         name: &str,
         arguments: &[String],
-        wake: impl Fn() + Clone + Send + 'static,
+        screen: Option<Screen>,
+        wake: impl Fn(Duration) + Clone + Send + 'static,
     ) -> Result<Self, String> {
         let mut child = quiet(program(name)?)
             .args(arguments)
@@ -66,7 +70,13 @@ impl Process {
         let (sender, lines) = channel();
         let output = child.stdout.take().expect("stdout is piped");
         let errors = child.stderr.take().expect("stderr is piped");
-        forward(output, sender.clone(), wake.clone());
+        match screen {
+            Some(screen) => {
+                let wake = wake.clone();
+                thread::spawn(move || screen.follow(output, wake));
+            }
+            None => forward(output, sender.clone(), wake.clone()),
+        }
         forward(errors, sender, wake);
         Ok(Self {
             child,
@@ -78,6 +88,9 @@ impl Process {
     /// Lines printed since the last call, without waiting.
     pub fn lines(&mut self) -> Vec<String> {
         let lines: Vec<_> = self.lines.try_iter().collect();
+        if std::env::var_os("LARP_LOG").is_some() {
+            lines.iter().for_each(|line| eprintln!("{line}"));
+        }
         // The video encoder logs here too, and never the reason for stopping.
         if let Some(line) = lines
             .iter()
@@ -112,17 +125,21 @@ impl Drop for Process {
     }
 }
 
-fn forward(stream: impl Read + Send + 'static, sender: Sender<String>, wake: impl Fn() + Send + 'static) {
+fn forward(
+    stream: impl Read + Send + 'static,
+    sender: Sender<String>,
+    wake: impl Fn(Duration) + Send + 'static,
+) {
     thread::spawn(move || {
         for line in BufReader::new(stream).split(b'\n').map_while(Result::ok) {
             let line = String::from_utf8_lossy(&line).trim_end().to_owned();
             if sender.send(line).is_err() {
                 return;
             }
-            wake();
+            wake(Duration::ZERO);
         }
         drop(sender);
-        wake();
+        wake(Duration::ZERO);
     });
 }
 
