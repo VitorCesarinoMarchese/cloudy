@@ -1,10 +1,10 @@
 # The LARP app
 
 The app in [`app/`](../app/) shares a screen or shows a friend's, without a terminal. It is
-written in Rust with [egui](https://github.com/emilk/egui). It captures and shows no video
-itself: it runs `larp-host` and `larp-client` and follows what they print.
+written in Rust with [egui](https://github.com/emilk/egui). It runs `larp-host`
+to capture and send, and `larp-client` to receive and decode, and draws the video itself.
 
-![The app before sharing, and while a friend watches](images/app.png)
+![One copy of the app sharing, and another showing the video](images/app.png)
 
 ## Use it
 
@@ -17,8 +17,9 @@ Both people need [Tailscale](https://tailscale.com/download), signed in.
 2. Click **Share my screen** and choose a screen.
 3. Click **Copy code** and send it to your friend privately.
 
-**To watch:** click **Watch a friend**, paste the code, and click **Watch**. The video opens
-in its own window. Press Escape or close it to stop.
+**To watch:** click **Watch a friend**, paste the code, and click **Watch**. The video plays
+in the same window, which you can resize. Move the mouse for the **Full screen** and **Stop**
+buttons. F or a double click also switches full screen, and Escape leaves it.
 
 The code stays the same between runs, and the viewer's app remembers the last one. If the
 sharer stops and starts again, the video continues by itself. **Make a new code** replaces
@@ -49,6 +50,9 @@ it, the app looks in its own folder.
 - **The viewer connects to the host**, because a PC shared through Tailscale can answer
   connections but not start them. See
   [the session guide](sessions.md#let-the-viewer-connect-to-you).
+- **The video** comes from `larp-client --pipe-h264`, which decodes in software and writes each
+  picture to its standard output. The app draws it with OpenGL. If the app is busy, a newer
+  picture replaces the one that is waiting, so delay cannot build up.
 - **The encoder** is the first of NVENC, VAAPI, and software that can encode a test picture.
 - **Nothing keeps running** after the app ends. `--stop-on-eof` makes `larp-host` and
   `larp-client` exit when their standard input closes, which happens even if the app crashes.
@@ -61,16 +65,31 @@ In a debug build, the app used 1 to 4% of one CPU core with the clouds moving. T
 [Departure Mono](https://departuremono.com) by Helena Zhang, under the
 [SIL Open Font License](../app/assets/DepartureMono-LICENSE.txt).
 
+## Speed
+
+Measured at 1080p60 on one laptop, with an off-screen Wayland display and a moving test picture:
+
+| | CPU, share of one core | Pictures drawn |
+|---|---|---|
+| `larp-client --view-h264` | 10% | about 60 per second |
+| The app and its `larp-client` | 11% + 12% | 718 of 720 |
+
+Handing a picture from `larp-client` to the app and drawing it took 9.9 ms on average and at
+most 18.8 ms. It starts near 2.5 ms and grows as the clocks of the stream and the display
+drift apart. When ten pictures in a row have waited more than 8 ms, the app leaves out one redraw
+to catch up. `larp-client --view-h264` has no such step, so it remains the faster viewer.
+
 ## What has been tested
 
 On one Linux laptop, two copies of the app were driven with real mouse clicks on an off-screen
 X11 display, with a moving test picture in place of a screen. Sharing, copying and pasting the
-code, watching, stopping on either side, resuming, making a new code, and killing the app
+code, watching, resizing the video, stopping on either side, resuming, making a new code, and killing the app
 all behaved as described above. So did a damaged code, which is refused with a message.
 
 Not tested yet:
 
 - two PCs, and a PC shared from another Tailscale account
 - choosing a real screen from the app
+- full screen, and displays with a scale other than 1
 - Windows. CI builds the app and runs its unit tests there, but the programs that it runs are
   [still being ported](../README.md#milestone-status).

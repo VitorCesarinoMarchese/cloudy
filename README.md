@@ -8,7 +8,7 @@ The [LARP app](docs/app.md) does this with buttons instead of commands: click Sh
 friend the code, and they paste it to watch. It is new, and has only been tested on one Linux
 PC so far.
 
-![The app before sharing, and while a friend watches](docs/images/app.png)
+![One copy of the app sharing, and another showing the video](docs/images/app.png)
 
 ## Milestone status
 

@@ -37,14 +37,20 @@ pub struct Sky {
 }
 
 impl Sky {
+    pub fn size(&self) -> (usize, usize) {
+        (self.width, self.height)
+    }
+
     /// The bottom rows are solid cream, so the sky joins a cream panel below it.
     pub fn new(width: usize, height: usize) -> Self {
         let (w, h) = (width as f32, height as f32);
+        // A wide sky needs more puffs to fill the same clouds.
+        let crowd = (w / h / 1.67).clamp(1.0, 4.0);
         let mut random = Random(0x1a2b_3c4d);
         let mut puffs = Vec::new();
         // Each cloud: centre, half width, height, light, speed, number of puffs.
         let mut cloud = |cx: f32, base: f32, half: f32, rise: f32, light: f32, speed: f32, count: usize| {
-            let mut pile: Vec<Puff> = (0..count)
+            let mut pile: Vec<Puff> = (0..(count as f32 * crowd) as usize)
                 .map(|_| {
                     let across = random.next(-1.0, 1.0);
                     let top = rise * (1.0 - across * across).sqrt();

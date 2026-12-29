@@ -3,6 +3,7 @@ use crate::{
     engine::{Process, value},
     invite::Invite,
     setup::{self, Share},
+    video::Screen,
 };
 use eframe::egui;
 use std::{
@@ -13,6 +14,8 @@ use std::{
 
 // A day, the most that the programs accept.
 const SECONDS: &str = "86400";
+// larp-client reports once per second. A shorter gap is only a hiccup.
+const QUIET_REPORTS: u32 = 3;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Stage {
@@ -39,7 +42,7 @@ impl Stage {
                 "Connecting…",
                 "Is your friend sharing? Do you have their PC on Tailscale?",
             ),
-            Self::Watching => ("Watching", "The video is in its own window."),
+            Self::Watching => ("Watching", "The picture is on its way."),
             Self::Paused => ("Waiting for your friend", "The video resumes by itself."),
         }
     }
@@ -68,26 +71,42 @@ impl Stage {
         }
     }
 
-    /// The stage after a line from larp-client. packets is the total so far.
-    fn after_viewer(self, line: &str, packets: &mut u64) -> Self {
-        match value(line, " Packets: ") {
-            Some(total) if total > *packets => {
-                *packets = total;
-                Self::Watching
-            }
-            Some(_) if self != Self::Connecting => Self::Paused,
-            _ => self,
+    /// The stage after a line from larp-client.
+    fn after_viewer(self, line: &str, received: &mut Received) -> Self {
+        let Some(total) = value(line, " Packets: ") else {
+            return self;
+        };
+        if total > received.packets {
+            *received = Received {
+                packets: total,
+                quiet: 0,
+            };
+            return Self::Watching;
+        }
+        received.quiet += 1;
+        if self == Self::Watching && received.quiet >= QUIET_REPORTS {
+            Self::Paused
+        } else {
+            self
         }
     }
+}
+
+#[derive(Default)]
+struct Received {
+    packets: u64,
+    /// Reports in a row without a new packet.
+    quiet: u32,
 }
 
 pub struct Stream {
     pub stage: Stage,
     pub code: Option<String>,
+    pub screen: Screen,
     context: egui::Context,
     prepared: Option<Receiver<Result<Share, String>>>,
     process: Option<Process>,
-    packets: u64,
+    received: Received,
 }
 
 impl Stream {
@@ -102,17 +121,19 @@ impl Stream {
         Self {
             stage: Stage::Preparing,
             code: None,
+            screen: Screen::default(),
             context: context.clone(),
             prepared: Some(prepared),
             process: None,
-            packets: 0,
+            received: Received::default(),
         }
     }
 
     pub fn watch(context: &egui::Context, invite: &Invite) -> Result<Self, String> {
         let key_file = setup::remember(invite)?;
+        let screen = Screen::default();
         let mut arguments: Vec<String> = [
-            "--view-h264",
+            "--pipe-h264",
             &invite.host.to_string(),
             &invite.port.to_string(),
             SECONDS,
@@ -126,8 +147,9 @@ impl Stream {
             code: None,
             context: context.clone(),
             prepared: None,
-            process: Some(start("larp-client", &arguments, context)?),
-            packets: 0,
+            process: Some(start("larp-client", &arguments, Some(screen.clone()), context)?),
+            screen,
+            received: Received::default(),
         })
     }
 
@@ -146,7 +168,7 @@ impl Stream {
         .into();
         arguments.extend(["--codec", share.codec, "--listen", "--key-file"].map(String::from));
         arguments.push(share.key_file.display().to_string());
-        self.process = Some(start("larp-host", &arguments, &self.context)?);
+        self.process = Some(start("larp-host", &arguments, None, &self.context)?);
         self.code = Some(share.invite.code());
         Ok(())
     }
@@ -170,8 +192,11 @@ impl Stream {
             self.stage = if sharing {
                 self.stage.after_host(&line)
             } else {
-                self.stage.after_viewer(&line, &mut self.packets)
+                self.stage.after_viewer(&line, &mut self.received)
             };
+        }
+        if self.stage == Stage::Paused {
+            self.screen.clear(); // So the old picture does not flash up when the video returns.
         }
         let Some(result) = process.result() else {
             // Its output can close just before it ends, and nothing announces the end itself.
@@ -182,9 +207,16 @@ impl Stream {
     }
 }
 
-fn start(name: &str, arguments: &[String], context: &egui::Context) -> Result<Process, String> {
+fn start(
+    name: &str,
+    arguments: &[String],
+    screen: Option<Screen>,
+    context: &egui::Context,
+) -> Result<Process, String> {
     let context = context.clone();
-    Process::start(name, arguments, move || context.request_repaint())
+    Process::start(name, arguments, screen, move |delay| {
+        context.request_repaint_after(delay)
+    })
 }
 
 /// Says what to do about the failures that people will meet.
@@ -232,7 +264,7 @@ mod tests {
 
     #[test]
     fn follows_a_viewer() {
-        let (mut stage, mut packets) = (Stage::Connecting, 0);
+        let (mut stage, mut received) = (Stage::Connecting, Received::default());
         for (line, expected) in [
             ("Listening: 40000", Stage::Connecting),
             (
@@ -245,6 +277,14 @@ mod tests {
             ),
             (
                 "FPS: 0.00 Packets: 900 Observed packet loss: 0.00%",
+                Stage::Watching,
+            ),
+            (
+                "FPS: 0.00 Packets: 900 Observed packet loss: 0.00%",
+                Stage::Watching,
+            ),
+            (
+                "FPS: 0.00 Packets: 900 Observed packet loss: 0.00%",
                 Stage::Paused,
             ),
             (
@@ -252,7 +292,7 @@ mod tests {
                 Stage::Watching,
             ),
         ] {
-            stage = stage.after_viewer(line, &mut packets);
+            stage = stage.after_viewer(line, &mut received);
             assert_eq!(stage, expected, "{line}");
         }
     }
