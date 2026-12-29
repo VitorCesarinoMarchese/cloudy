@@ -30,8 +30,8 @@ then use:
 
 `KBPS` is the initial video bitrate, from 128 through 8,000 decimal kilobits
 per second. `--codec software` is optional and can appear before or after
-`--adaptive`. `--codec vaapi` works too. NVIDIA adaptive mode is rejected before codec initialization;
-its rate control is not verified on this machine. Without `--adaptive`, the
+`--adaptive`. `--codec vaapi` and `--codec nvidia` work too. Both send a keyframe when the
+bitrate changes, so increases wait until they add up to 25%. Without `--adaptive`, the
 existing fixed-quality encoding path remains active and sends no probes.
 
 The snapshot client `--h264` also returns feedback. Raw and synthetic-byte

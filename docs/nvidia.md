@@ -48,6 +48,29 @@ Capture still produces a CPU RGB preview of at most 320 by 180 pixels. NVENC the
 
 The client resets decoder state after a rejected compressed frame. `avcodec_flush_buffers` alone did not recover reliably after an unsupported H.264 pixel format. The reset replaces the codec context while retaining its CUDA device reference, then accepts the next independent frame. There is no retry queue or software substitution.
 
+## Adaptive bitrate
+
+With `--adaptive KBPS`, NVENC uses variable bitrate with a limit instead of constant QP 23.
+FFmpeg restarts the encoder to change the limit, so each change costs a keyframe.
+
+Fixed quality lets one frame grow very large when the whole picture changes, such as on a
+workspace switch. A simulated switch at 1920×1080 on the GTX 1660 Ti gave:
+
+| Setting | Biggest frame | Quality at the switch | 10 frames later | 60 frames later |
+| --- | ---: | ---: | ---: | ---: |
+| Fixed quality | 365 KB | 24.8 dB | 24.8 dB | 24.8 dB |
+| `--adaptive 8000` | 114 KB | 19.9 dB | 23.8 dB | 25.0 dB |
+| `--adaptive 4000` | 85 KB | 19.7 dB | 22.7 dB | 24.8 dB |
+
+The smaller frame arrives sooner, and the picture is softer for a moment. Quality is PSNR
+against the original. A real screen has not been streamed in this mode yet.
+
+Encoders share one CUDA device, kept until the program ends. Opening and closing an encoder
+then takes about 35 ms instead of 200 ms, which matters when the stream changes size.
+The host closes the old encoder first, because driver 620.85.02 crashed when a new one
+opened before that. Process memory grew by 36 KiB between the 100th and the 600th opening.
+`nvidia-bitrate` and `nvidia-capture-resize` test these paths.
+
 ## Verification
 
 Enable hardware tests explicitly on an NVIDIA machine:

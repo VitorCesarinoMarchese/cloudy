@@ -7,9 +7,10 @@
         if (!(x))                                                                                  \
             throw std::runtime_error(#x);                                                          \
     } while (false)
-int main() {
+int main(int argc, char **argv) {
     using namespace larp;
-    H264Encoder encoder(320, 180, 30, CodecBackend::software, 4000000);
+    const auto backend = argc > 1 ? parse_codec_backend(argv[1]) : CodecBackend::software;
+    H264Encoder encoder(320, 180, 30, backend, 4000000);
     H264Decoder decoder;
     std::vector<std::byte> rgb(320 * 180 * 3), encoded(h264_capacity), decoded(rgb.size());
     auto measure = [&](std::uint32_t bitrate) {
@@ -37,7 +38,7 @@ int main() {
         rejected = true;
     }
     CHECK(rejected);
-    H264Encoder fixed(320, 180, 30);
+    H264Encoder fixed(320, 180, 30, backend);
     rejected = false;
     try {
         fixed.set_bitrate(1000000);

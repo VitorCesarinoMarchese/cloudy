@@ -21,8 +21,6 @@ assert 'cuda' not in result.stderr.lower() and 'nvenc' not in result.stderr.lowe
 for options in [
     ['--adaptive', '0'], ['--adaptive', '8001'], ['--adaptive'],
     ['--adaptive', '1000', '--adaptive', '2000'],
-    ['--adaptive', '1000', '--codec', 'nvidia'],
-    ['--codec', 'nvidia', '--adaptive', '1000'],
     ['--intra', '--intra'], ['--size'], ['--size', '640'], ['--size', '640x'],
     ['--size', '0x360'], ['--size', '1922x1080'],
     ['--size', '640x360x2'], ['--size', '640x360', '--size', '640x360'],

@@ -48,8 +48,6 @@ inline EncoderOptions encoder_options(int argc, char **argv, Dimensions default_
         } else
             throw std::invalid_argument("unknown or duplicate encoder option");
     }
-    if (result.bitrate && result.backend == CodecBackend::nvidia)
-        throw std::invalid_argument("adaptive bitrate is not available with the nvidia codec");
     return result;
 }
 } // namespace larp
