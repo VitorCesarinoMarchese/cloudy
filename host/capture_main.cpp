@@ -23,13 +23,15 @@ int capture_main(int argc, char **argv, const larp::NetworkOptions &network) {
     if (argc < 6 || (!h264 && argc != 6)) {
         std::cerr << "Usage: larp-host --capture|--h264 IPv4 PORT SECONDS FPS "
                      "[--size WxH] [--intra] [--codec software|nvidia|vaapi] [--adaptive KBPS] "
-                     "[--key-file PATH] [--bind IPv4]\n";
+                     "[--key-file PATH] [--bind IPv4 | --listen]\n";
         return 1;
     }
     const auto destination =
         Endpoint::parse(argv[2], static_cast<std::uint16_t>(number(argv[3], 1, 65535)));
     const auto seconds = number(argv[4], 1, 3600), fps = number(argv[5], 1, h264 ? 60 : 30);
-    SessionSocket socket(network.bind, SessionRole::sender, network);
+    SessionSocket socket(network.local(destination, SessionRole::sender), SessionRole::sender, network);
+    if (network.viewer_connects)
+        std::cout << "Waiting for a viewer.\n" << std::flush;
     socket.connect(destination);
     std::vector<std::byte> frame(h264 ? 0 : raw_header_size + preview_capacity);
     std::vector<std::byte> compressed(h264 ? h264_capacity : 0);

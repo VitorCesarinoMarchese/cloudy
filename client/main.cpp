@@ -31,7 +31,8 @@ int main(int argc, char **argv) {
                          "[FRAME_TIMEOUT_MS] [--codec software|nvidia|vaapi]\n"
                          "       larp-client --view-raw|--view-h264 BIND_IPv4 PORT SECONDS "
                          "[FRAME_TIMEOUT_MS] [--codec software|nvidia|vaapi]\n"
-                         "       Secure modes also require --key-file PATH --peer IPv4\n";
+                         "       Secure modes also require --key-file PATH --peer IPv4\n"
+                         "       With --connect instead of --peer, the address is the host's\n";
             return 1;
         }
         using namespace larp;
@@ -47,7 +48,9 @@ int main(int argc, char **argv) {
         if (view_mode)
             throw std::runtime_error("live preview requires a build with LARP_RENDER=ON");
 #endif
-        SessionSocket socket(local, SessionRole::receiver, network);
+        SessionSocket socket(network.local(local, SessionRole::receiver), SessionRole::receiver, network);
+        if (network.viewer_connects)
+            socket.connect(local);
         std::uint64_t generation = 0;
         Reassembler reassembly{std::chrono::milliseconds(timeout_ms)};
         // Long enough for two round trips over Wi-Fi, unless a time was given.
