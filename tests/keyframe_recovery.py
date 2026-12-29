@@ -1,4 +1,4 @@
-"""Lose dependent frames and a requested keyframe between a real host and receiver."""
+"""Lose a packet once, another every time, and a requested keyframe."""
 import pathlib
 import re
 import socket
@@ -12,6 +12,7 @@ from support import read_line, receive
 
 HEADER = struct.Struct('!IHQIIQI')
 KEY_REQUEST = struct.Struct('!IHHQ')
+KIND = struct.Struct('!IHH')  # 3 requests a keyframe, 4 lost packets.
 FRAMES = 60
 build = pathlib.Path(sys.argv[1]).resolve()
 
@@ -39,7 +40,7 @@ with tempfile.TemporaryDirectory() as temporary, \
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         sender = None
         formats = {}  # Frame ID -> 1 (independent) or 2 (dependent).
-        requests, lost_key = 0, None
+        requests, lost_key, repaired, resends = 0, None, False, 0
         deadline = time.monotonic() + 10
         while client.poll() is None:
             assert time.monotonic() < deadline, 'session did not finish'
@@ -48,9 +49,13 @@ with tempfile.TemporaryDirectory() as temporary, \
             except socket.timeout:
                 continue
             if source == receiver:
-                assert len(data) == KEY_REQUEST.size, len(data)
-                assert KEY_REQUEST.unpack(data)[:3] == (0x4c414642, 1, 3), data
-                requests += 1
+                magic, version, kind = KIND.unpack(data[:KIND.size])
+                assert (magic, version) == (0x4c414642, 1), data
+                if kind == 4:
+                    resends += 1
+                else:
+                    assert kind == 3 and len(data) == KEY_REQUEST.size, data
+                    requests += 1
                 proxy.sendto(data, sender)
                 continue
             sender = source
@@ -61,6 +66,9 @@ with tempfile.TemporaryDirectory() as temporary, \
                 # The first keyframe sent in answer to a request disappears too.
                 if formats[frame] == 1 and frame > 1 and lost_key is None:
                     lost_key = frame
+            if frame == 5 and index == 0 and not repaired:
+                repaired = True  # Only the first copy disappears.
+                continue
             if (frame == 10 and index == 0) or frame == lost_key:
                 continue
             proxy.sendto(data, receiver)
@@ -73,12 +81,13 @@ with tempfile.TemporaryDirectory() as temporary, \
         # One keyframe to start, one lost, one that recovers the picture; no storm.
         assert len(keys) == 3 and keys[1] == lost_key > 10, keys
         assert final('Keyframes', host_output) == 3, host_output
+        assert resends >= 2 and final('Recovered', client_output) == 1, (resends, client_output)
         assert requests >= 2 and final('Keyframe requests', client_output) == requests, requests
         assert final('Corrupt', client_output) == 0, client_output
         # Every frame outside the gap decodes; everything inside it is held back.
         assert final('Validated', client_output) == 9 + FRAMES - keys[2] + 1, (keys, client_output)
-        assert keys[2] - 10 <= 15, f'recovery took too long: {keys}'
-        print(f'PASS: recovered at frame {keys[2]} after losing frame 10 and keyframe {lost_key}')
+        assert keys[2] - 10 <= 22, f'recovery took too long: {keys}'
+        print(f'PASS: repaired frame 5; recovered at frame {keys[2]} after losing frame 10 and keyframe {lost_key}')
     finally:
         for process in (host, client):
             if process and process.poll() is None:

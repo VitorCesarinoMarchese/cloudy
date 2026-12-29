@@ -71,8 +71,7 @@ reports and applies these rules:
   with completed frames, at least one second after the last change.
 - When feedback is absent for one second, reduce by 25%, at most once per
   second. This also covers total loss before any report arrives.
-- Clamp every target to 128 through 8,000 kbps. Never queue missed frames or
-  retransmit damaged video.
+- Clamp every target to 128 through 8,000 kbps.
 
 A captured screen also shrinks when the target is too low for it. A 1920×1080 keyframe
 at 128 kbps came out 93% blank, because even H.264's coarsest setting did not fit.
@@ -82,9 +81,9 @@ spare. A still screen stays small until it next changes. Synthetic video keeps i
 
 `benchmarks/lossy_link.py` streams a test screen through a simulated Wi-Fi link. With
 4% loss and stalls of up to 150 ms on a 10,000 kbps link, the target used to fall from
-4,000 to 128 kbps. It now never went below 4,000 in four 20-second runs. About a fifth of
-the frames are still lost, because there is no retransmission, and each loss costs a
-blurry keyframe.
+4,000 to 128 kbps. With 4% lost both ways it now never went below 3,000 kbps, and
+[resending](streaming.md#dependent-frames-and-recovery) lost packets shows 596 to 599 of
+599 frames in two 20-second runs. Before, about 510 arrived, with 40 blurry keyframes.
 
 The first accepted report establishes a counter baseline. It does not infer
 an interval loss rate. Empty intervals cannot trigger an increase. A restarted

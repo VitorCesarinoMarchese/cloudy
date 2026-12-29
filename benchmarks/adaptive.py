@@ -18,6 +18,11 @@ MEDIA = struct.Struct('!IHQIIQI')
 CONTROL = struct.Struct('!IHHQQQ')
 REPLY = struct.Struct('!IHHQQQQ7Q')
 KEY_REQUEST = struct.Struct('!IHHQ')
+KIND = struct.Struct('!IHH')
+
+
+def is_resend_request(data):
+    return KIND.unpack(data[:KIND.size]) == (0x4c414642, 1, 4) and (len(data) - KIND.size) % 12 == 0
 
 
 def require(condition, message):
@@ -75,7 +80,8 @@ def run(build, desktop, bind='127.0.0.1', remote=None, remote_build=None):
                 queue = []
                 queued = 0
                 injected = False
-                missing_packets = lost_reports = responses = 0
+                lost_reports = responses = 0
+                damaged = set()  # Their first packet never arrives, not even when sent again.
                 deadline = time.monotonic() + (23 if remote else 15)
                 while client.poll() is None:
                     require(time.monotonic() < deadline, 'adaptive transfer timed out')
@@ -88,9 +94,9 @@ def run(build, desktop, bind='127.0.0.1', remote=None, remote_build=None):
                     except socket.timeout:
                         continue
                     if source == receiver:
-                        if len(data) == KEY_REQUEST.size:
-                            require(sender is not None and
-                                    KEY_REQUEST.unpack(data)[:3] == (0x4c414642, 1, 3),
+                        if len(data) == KEY_REQUEST.size or is_resend_request(data):
+                            require(sender is not None and (is_resend_request(data) or
+                                    KEY_REQUEST.unpack(data)[:3] == (0x4c414642, 1, 3)),
                                     'invalid keyframe request')
                             if not outage_start < latest_frame <= outage_end:
                                 proxy.sendto(data, sender)
@@ -127,7 +133,7 @@ def run(build, desktop, bind='127.0.0.1', remote=None, remote_build=None):
                                     'invalid media header')
                             latest_frame = max(latest_frame, frame)
                             if 30 < frame <= 90 and frame % 3 == 0 and index == 0:
-                                missing_packets += 1
+                                damaged.add(frame)
                                 continue
                             proxy.sendto(data, receiver)
                 host.wait(timeout=3)
@@ -155,8 +161,8 @@ def run(build, desktop, bind='127.0.0.1', remote=None, remote_build=None):
                     prefix = b'P6\n320 180\n255\n'
                     require(snapshot.startswith(prefix) and len(snapshot) == len(prefix) + 320 * 180 * 3,
                             'invalid decoded snapshot')
-                require(missing_packets == 20 and lost_reports >= 4, 'impairment phases were not exercised')
-                print(f'PASS: dropped media packets={missing_packets}; dropped feedback={lost_reports}; '
+                require(len(damaged) == 20 and lost_reports >= 4, 'impairment phases were not exercised')
+                print(f'PASS: damaged frames={len(damaged)}; dropped feedback={lost_reports}; '
                       f'feedback replies={responses}; target range={min(rates)}..{max(rates)} kbps')
             finally:
                 stop(host)

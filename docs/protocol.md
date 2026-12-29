@@ -35,6 +35,21 @@ message to its pinned source, at most every 100 ms, until a keyframe decodes. Se
 | 6 | 2 | Kind 3 |
 | 8 | 8 | Highest frame ID that the receiver completed or gave up on |
 
+## Resend requests
+
+A receiver of dependent H.264 frames asks for lost packets with this control message. The
+sender answers with the original datagrams, if it still has them.
+
+| Offset | Bytes | Value |
+| --- | --- | --- |
+| 0 | 4 | Magic `0x4c414642` |
+| 4 | 2 | Version 1 |
+| 6 | 2 | Kind 4 |
+| 8 | 12 each | 1 to 64 ranges: frame ID (8), first packet index (2), last packet index (2) |
+
+A last index past the end of the frame means all the rest. An older sender ignores the
+message, and the receiver then falls back to a keyframe request.
+
 ## Receiver behavior
 
 The receiver keeps one frame. A greater frame ID replaces an incomplete frame. Lower IDs and packets for completed or expired frames are stale. By default, expiry occurs 100,000 microseconds after the first packet's local receipt and does not extend on duplicates. The client accepts a timeout from 1 through 1,000 ms. The application checks expiry between receives, with a poll timeout of the smaller of 10 ms and the configured frame timeout during silence. Scheduling delays and frame processing can delay expiry beyond the deadline.
