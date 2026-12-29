@@ -26,7 +26,7 @@ int main(int argc, char **argv) {
 #endif
         }
         if (argc != 6) {
-            std::cerr << "Usage: larp-host IPv4 PORT FRAMES BYTES FPS [--key-file PATH] [--bind IPv4]\n";
+            std::cerr << "Usage: larp-host IPv4 PORT FRAMES BYTES FPS [--key-file PATH] [--bind IPv4 | --listen]\n";
             return 1;
         }
         using namespace larp;
@@ -34,7 +34,9 @@ int main(int argc, char **argv) {
             Endpoint::parse(argv[1], static_cast<std::uint16_t>(number(argv[2], 1, 65535)));
         const auto frames = number(argv[3], 1, 1000000000),
                    bytes = number(argv[4], 1, max_frame_size), fps = number(argv[5], 1, 1000);
-        SessionSocket socket(network.bind, SessionRole::sender, network);
+        SessionSocket socket(network.local(destination, SessionRole::sender), SessionRole::sender, network);
+        if (network.viewer_connects)
+            std::cout << "Waiting for a viewer.\n" << std::flush;
         socket.connect(destination);
         AdaptiveSender feedback(socket, destination, 0);
         std::vector<std::byte> frame(bytes);

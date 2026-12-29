@@ -121,7 +121,7 @@ The first eight bytes are authenticated associated data.
 | --- | --- | --- |
 | 0 | 4 | Magic `0x4c415345`, ASCII `LASE` |
 | 4 | 2 | Version, 1 |
-| 6 | 1 | Kind: hello 1, challenge 2, confirm 3, ready 4, application 5, ping 6, pong 7 |
+| 6 | 1 | Kind: hello 1, challenge 2, confirm 3, ready 4, application 5, ping 6, pong 7, call 8 |
 | 7 | 1 | Sending role: sender 0, receiver 1 |
 | 8 | 24 | Nonce |
 | 32 | Variable | Encrypted body followed by a 16-byte authentication tag |
@@ -160,6 +160,13 @@ and a fresh 16-byte request challenge. A matching pong echoes the 48-byte body
 plus one byte indicating whether the receiver still has that session. Three seconds
 without a pong or application data, or a valid negative reply, start a fresh handshake.
 Recorded pongs cannot satisfy a new request challenge.
+
+With `--connect`, the receiver sends a call with an empty body every 500 ms until it has a
+session, and again after one second without application traffic. A sender running with
+`--listen` answers by starting the handshake above with the address the call came from.
+It ignores calls while its session is alive, or while a handshake with another address is
+less than a second old. A recorded call can therefore cause a handshake attempt, but not
+a session.
 
 The receiver permits a replacement handshake only after one second without
 authenticated application traffic. New generations clear partial reassembly

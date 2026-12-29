@@ -49,6 +49,38 @@ an error if it fails. Secure receivers accept no plaintext fallback. A
 receiver requires both `--key-file` and `--peer`; neither option is inferred
 from the first packet.
 
+## Let the viewer connect to you
+
+Normally the sender reaches out to the receiver. If only the sender's machine can be
+reached, turn that around. This is the case when you share your machine with a friend's
+Tailscale account: they can connect to it, but it
+[cannot connect to them](https://tailscale.com/kb/1084/sharing).
+
+Start the sender with `--listen` and its own address. It waits until a viewer with the
+key connects, and only then asks for a screen:
+
+```sh
+./build-release/larp-host --h264 192.0.2.10 5000 3600 60 --adaptive 4000 \
+  --listen --key-file ./session.key
+```
+
+The viewer gives the same address with `--connect`. It keeps trying, so either side can
+start first:
+
+```sh
+./build-release/larp-client --view-h264 192.0.2.10 5000 3600 \
+  --connect --key-file /path/to/session.key
+```
+
+`--listen` replaces `--bind`, and `--connect` replaces `--peer`. The host accepts any
+address that proves it has the key, and serves one viewer at a time. When a viewer
+leaves, the next one can connect after about a second.
+
+`secure-sessions` tests this on one machine. It has not been tried between two machines
+yet, nor with a machine shared from another Tailscale account.
+
+## Recover from a restart
+
 To recover from a process restart, keep the other process running and restart
 the stopped process with the same address, receiver port, and key. The sender
 learns from the next heartbeat, or after three seconds of silence, and negotiates a

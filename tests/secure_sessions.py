@@ -317,6 +317,54 @@ def raw_heartbeat(run):
         proxy.close()
 
 
+def viewer_connects(run):
+    # An unused port, for a host that is restarted on it.
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+        probe.bind(('127.0.0.1', 0))
+        port = probe.getsockname()[1]
+    other = run.directory / 'uninvited.key'
+    subprocess.run([str(run.build / 'larp-keygen'), str(other)], check=True, stdout=subprocess.DEVNULL)
+
+    def host(frames):
+        return run.start([str(run.build / 'larp-host'), '--h264-synthetic', '127.0.0.1', str(port),
+                          str(frames), '30', '--adaptive', '2000', '--listen', '--key-file', str(run.key)])
+
+    def viewer(seconds, key=None):
+        mode = ['--view-h264'] if run.view else ['--h264']
+        image = [] if run.view else [str(run.directory / f'called-{run.serial}.ppm')]
+        return run.start([str(run.build / 'larp-client'), *mode, '127.0.0.1', str(port), str(seconds),
+                          *image, '--connect', '--key-file', str(key or run.key)])
+
+    first_host, first_log = host(180)
+    uninvited, uninvited_log = viewer(2, key=other)
+    text = run.finish(uninvited, uninvited_log)
+    require(count(text, 'Sessions') == 0 and count(text, 'Packets') == 0, text)
+    require(first_host.poll() is None and 'Encoder' not in first_log.read_text(),
+            'the host started without an invited viewer')
+    # Each viewer has its own port, so the host must follow the second one there.
+    leaver, leaver_log = viewer(2)
+    text = run.finish(leaver, leaver_log)
+    require(count(text, 'Validated') >= 20, text)
+    stayer, stayer_log = viewer(16)
+    text = run.finish(first_host, first_log)
+    require(count(text, 'Sessions') == 2 and count(text, 'Security rejected') >= 1, text)
+    require(re.search(r'Feedback: \d', text), f'feedback did not reach the host: {text}')
+    before = count(stayer_log.read_text(), 'Validated')
+    require(before >= 20, stayer_log.read_text())
+    second_host, second_log = host(60)
+    run.finish(second_host, second_log)
+    text = run.finish(stayer, stayer_log, timeout=20)
+    require(count(text, 'Sessions') == 2 and count(text, 'Corrupt') == 0, text)
+    require(count(text, 'Validated') >= before + 50, text)
+    for program, arguments in [('larp-host', ['--listen']), ('larp-client', ['--connect']),
+                               ('larp-host', ['--listen', '--key-file', str(run.key), '--bind', '127.0.0.1']),
+                               ('larp-client', ['--connect', '--key-file', str(run.key), '--peer', '127.0.0.1'])]:
+        failed(subprocess.run([str(run.build / program), '127.0.0.1', str(port), '1', *arguments],
+                              capture_output=True, timeout=5), arguments[0])
+    print('PASS: viewers connected to a waiting host; a new viewer and a restarted host recovered, '
+          'and a viewer with the wrong key was ignored')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('build', type=pathlib.Path)
@@ -331,6 +379,7 @@ def main():
             network_outage(run, 4, reconnects=True)
             reject_keys(run)
             raw_heartbeat(run)
+            viewer_connects(run)
         finally:
             run.close()
 

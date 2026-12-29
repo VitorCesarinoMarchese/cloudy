@@ -14,13 +14,15 @@ int h264_synthetic_main(int argc, char **argv, const larp::NetworkOptions &netwo
         throw std::invalid_argument(
             "Usage: larp-host --h264-synthetic IPv4 PORT FRAMES FPS "
             "[--size WxH] [--intra] [--codec software|nvidia|vaapi] [--adaptive KBPS] "
-            "[--key-file PATH] [--bind IPv4]");
+            "[--key-file PATH] [--bind IPv4 | --listen]");
     const auto destination =
         Endpoint::parse(argv[2], static_cast<std::uint16_t>(number(argv[3], 1, 65535)));
     const auto frames = number(argv[4], 1, 1000000000), fps = number(argv[5], 1, 60);
     const auto [width, height] = options.size;
     const bool inter = options.coding == FrameCoding::inter;
-    SessionSocket socket(network.bind, SessionRole::sender, network);
+    SessionSocket socket(network.local(destination, SessionRole::sender), SessionRole::sender, network);
+    if (network.viewer_connects)
+        std::cout << "Waiting for a viewer.\n" << std::flush;
     socket.connect(destination);
     AdaptiveSender feedback(socket, destination, options.bitrate, inter);
     H264Encoder encoder(width, height, fps, options.backend, options.bitrate, options.coding);
