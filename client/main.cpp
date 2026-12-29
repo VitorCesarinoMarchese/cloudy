@@ -1,5 +1,6 @@
 #include "codec/h264.hpp"
 #include "codec/options.hpp"
+#include "common/parent.hpp"
 #include "common/runtime.hpp"
 #include "media/raw_frame.hpp"
 #include "platform/udp.hpp"
@@ -17,6 +18,7 @@
 #include <vector>
 int main(int argc, char **argv) {
     try {
+        larp::take_stop_on_eof(argc, argv);
         const auto network = larp::take_network_options(argc, argv, larp::SessionRole::receiver);
         const std::string_view mode = argc > 1 ? argv[1] : "";
         const bool view_mode = mode == "--view-h264" || mode == "--view-raw";

@@ -56,8 +56,8 @@ reached, turn that around. This is the case when you share your machine with a f
 Tailscale account: they can connect to it, but it
 [cannot connect to them](https://tailscale.com/kb/1084/sharing).
 
-Start the sender with `--listen` and its own address. It waits until a viewer with the
-key connects, and only then asks for a screen:
+Start the sender with `--listen` and its own address. It asks for a screen, then waits
+until a viewer with the key connects:
 
 ```sh
 ./build-release/larp-host --h264 192.0.2.10 5000 3600 60 --adaptive 4000 \

@@ -18,6 +18,19 @@ result = subprocess.run([str(build / 'larp-host'), '--h264-synthetic', '127.0.0.
 assert result.returncode != 0 and 'Encoder:' not in result.stdout, result
 assert 'cuda' not in result.stderr.lower() and 'nvenc' not in result.stderr.lower(), result
 
+# Its parent disappears while the receiver runs.
+receiver = subprocess.Popen([str(build / 'larp-client'), '127.0.0.1', '0', '60', '--stop-on-eof'],
+                            stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+assert receiver.stdout.readline().startswith('Listening: ') and receiver.poll() is None
+receiver.stdin.close()
+assert receiver.wait(timeout=5) == 0
+receiver.stdout.close()
+# Its parent stays, and must not keep it from ending by itself.
+receiver = subprocess.Popen([str(build / 'larp-client'), '127.0.0.1', '0', '1', '--stop-on-eof'],
+                            stdin=subprocess.PIPE, stdout=subprocess.DEVNULL)
+assert receiver.wait(timeout=5) == 0
+receiver.stdin.close()
+
 for options in [
     ['--adaptive', '0'], ['--adaptive', '8001'], ['--adaptive'],
     ['--adaptive', '1000', '--adaptive', '2000'],

@@ -28,11 +28,10 @@ int capture_main(int argc, char **argv, const larp::NetworkOptions &network) {
     }
     const auto destination =
         Endpoint::parse(argv[2], static_cast<std::uint16_t>(number(argv[3], 1, 65535)));
-    const auto seconds = number(argv[4], 1, 3600), fps = number(argv[5], 1, h264 ? 60 : 30);
+    const auto seconds = number(argv[4], 1, 86400), fps = number(argv[5], 1, h264 ? 60 : 30);
     SessionSocket socket(network.local(destination, SessionRole::sender), SessionRole::sender, network);
-    if (network.viewer_connects)
-        std::cout << "Waiting for a viewer.\n" << std::flush;
-    socket.connect(destination);
+    if (!network.viewer_connects)
+        socket.connect(destination);
     std::vector<std::byte> frame(h264 ? 0 : raw_header_size + preview_capacity);
     std::vector<std::byte> compressed(h264 ? h264_capacity : 0);
     std::unique_ptr<H264Encoder> encoder;
@@ -43,6 +42,11 @@ int capture_main(int argc, char **argv, const larp::NetworkOptions &network) {
     const auto modifiers = importable_modifiers(options.backend);
     std::cout << "Select a screen in the desktop portal.\n" << std::flush;
     auto capture = open_screen_capture(fps, modifiers);
+    if (network.viewer_connects) { // The viewer may come much later. Pick the screen now.
+        std::cout << "Waiting for a viewer.\n" << std::flush;
+        socket.connect(destination);
+        std::cout << "Viewer connected.\n" << std::flush;
+    }
     AdaptiveSender feedback(socket, destination, options.bitrate, inter);
     const auto started = Clock::now(), until = started + std::chrono::seconds(seconds);
     const auto period = std::chrono::nanoseconds(1000000000 / fps);
