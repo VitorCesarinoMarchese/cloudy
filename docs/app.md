@@ -4,6 +4,8 @@ The app in [`app/`](../app/) shares a screen or shows a friend's, without a term
 written in Rust with [egui](https://github.com/emilk/egui). It captures and shows no video
 itself: it runs `larp-host` and `larp-client` and follows what they print.
 
+![The app before sharing, and while a friend watches](images/app.png)
+
 ## Use it
 
 Both people need [Tailscale](https://tailscale.com/download), signed in.
@@ -51,12 +53,20 @@ it, the app looks in its own folder.
 - **Nothing keeps running** after the app ends. `--stop-on-eof` makes `larp-host` and
   `larp-client` exit when their standard input closes, which happens even if the app crashes.
 
+## Look
+
+The clouds are drawn in code ([`sky.rs`](../app/src/sky.rs)): piles of lit balls, turned into
+dots by an ordered dither. They drift slowly while the window has focus and rest otherwise.
+In a debug build, the app used 1 to 4% of one CPU core with the clouds moving. The font is
+[Departure Mono](https://departuremono.com) by Helena Zhang, under the
+[SIL Open Font License](../app/assets/DepartureMono-LICENSE.txt).
+
 ## What has been tested
 
 On one Linux laptop, two copies of the app were driven with real mouse clicks on an off-screen
 X11 display, with a moving test picture in place of a screen. Sharing, copying and pasting the
 code, watching, stopping on either side, resuming, making a new code, and killing the app
-all behaved as described above. Unit tests cover damaged codes.
+all behaved as described above. So did a damaged code, which is refused with a message.
 
 Not tested yet:
 
