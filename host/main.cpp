@@ -1,3 +1,4 @@
+#include "common/parent.hpp"
 #include "common/runtime.hpp"
 #include "host/h264_main.hpp"
 #ifdef LARP_CAPTURE
@@ -14,6 +15,7 @@
 #include <vector>
 int main(int argc, char **argv) {
     try {
+        larp::take_stop_on_eof(argc, argv);
         const auto network = larp::take_network_options(argc, argv, larp::SessionRole::sender);
         if (argc > 1 && std::string_view(argv[1]) == "--h264-synthetic")
             return h264_synthetic_main(argc, argv, network);
