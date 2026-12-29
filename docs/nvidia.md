@@ -63,7 +63,8 @@ workspace switch. A simulated switch at 1920×1080 on the GTX 1660 Ti gave:
 | `--adaptive 4000` | 85 KB | 19.7 dB | 22.7 dB | 24.8 dB |
 
 The smaller frame arrives sooner, and the picture is softer for a moment. Quality is PSNR
-against the original. A real screen has not been streamed in this mode yet.
+against the original. See the
+[two-machine run](streaming.md#what-is-tested) for a real screen in this mode.
 
 Encoders share one CUDA device, kept until the program ends. Opening and closing an encoder
 then takes about 35 ms instead of 200 ms, which matters when the stream changes size.

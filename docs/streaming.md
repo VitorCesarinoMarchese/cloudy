@@ -160,4 +160,8 @@ A later 60 FPS run used NVENC at fixed quality, over the same kind of link. The 
 stream averaged 16 Mbps with peaks of 48, and it paused briefly on fast workspace switches.
 Video playback looked smooth.
 
-Not tested yet: a two-machine stream of a real screen with NVENC and `--adaptive`.
+The same setup with `--adaptive 4000` ran for 60 seconds, including fast workspace switches.
+The receiver showed 2,005 frames and lost 1; 26 lost packets were recovered. The target
+rose to 8,000 kbps and the stream averaged about 3 Mbps. It ran at about 60 FPS while the
+screen was changing, and at 2 to 5 FPS once it was still. The link lost only 0.03% of
+packets in this run, so part of the improvement may come from the link.
