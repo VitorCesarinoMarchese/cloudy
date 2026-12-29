@@ -139,11 +139,11 @@ reassembly, decoding, endpoint selection, or feedback parsing.
 
 The sender retries handshake messages every 250 ms. Candidates expire after
 three seconds, and sender retries then use a new challenge. Initial connection
-has a five-second deadline. Established senders request a heartbeat every
-250 ms after the previous reply. Each ping contains both session challenges
+has a five-second deadline. Established senders request a heartbeat
+250 ms after the previous reply, and repeat an unanswered request every 250 ms. Each ping contains both session challenges
 and a fresh 16-byte request challenge. A matching pong echoes the 48-byte body
-plus one byte indicating whether the receiver still has that session. Missing
-replies for one second, or a valid negative reply, start a fresh handshake.
+plus one byte indicating whether the receiver still has that session. Three seconds
+without a pong or application data, or a valid negative reply, start a fresh handshake.
 Recorded pongs cannot satisfy a new request challenge.
 
 The receiver permits a replacement handshake only after one second without

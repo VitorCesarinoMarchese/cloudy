@@ -18,6 +18,9 @@
 namespace larp {
 namespace {
 constexpr std::size_t prefix_size = 8, nonce_size = 24, overhead = 48;
+// One lost heartbeat must not end a session, so an unanswered ping is repeated. A receiver
+// that restarted says so in its reply, so only a dead link takes this long to notice.
+constexpr std::uint64_t ping_interval_us = 250000, silence_limit_us = 3000000;
 constexpr std::size_t session_datagram_size = datagram_size + overhead;
 static_assert(crypto_aead_xchacha20poly1305_ietf_NPUBBYTES == nonce_size);
 static_assert(crypto_aead_xchacha20poly1305_ietf_ABYTES == overhead - prefix_size - nonce_size);
@@ -219,7 +222,7 @@ struct SessionSocket::State {
         pending[held++] = packet;
     }
     std::optional<Nonce> ping;
-    std::uint64_t ping_sent = 0, next_ping = 0, generation = 0, rejected = 0, unsent = 0;
+    std::uint64_t next_ping = 0, generation = 0, rejected = 0, unsent = 0;
     State(SessionRole r, const NetworkOptions &options) : role(r), allowed(options.peer) {
         initialize();
         load_key(options.key_file, master);
@@ -277,13 +280,14 @@ struct SessionSocket::State {
         }
         if (!active)
             return;
-        if ((ping && now - ping_sent >= 1000000) ||
+        if (now - active->activity >= silence_limit_us ||
             active->sequence == std::numeric_limits<std::uint64_t>::max()) {
             begin(active->peer);
             drive(socket);
-        } else if (!ping && now >= next_ping) {
-            ping = random_nonce();
-            ping_sent = now;
+        } else if (now >= next_ping) {
+            if (!ping)
+                ping = random_nonce();
+            next_ping = now + ping_interval_us;
             std::array<std::byte, 48> request{};
             const auto nonces = pair(active->client, active->server);
             std::copy(nonces.begin(), nonces.end(), request.begin());
@@ -392,7 +396,7 @@ struct SessionSocket::State {
                     handshake.reset();
                     ++generation;
                     ping.reset();
-                    next_ping = now + 250000;
+                    next_ping = now + ping_interval_us;
                     return {};
                 }
             }
@@ -401,7 +405,8 @@ struct SessionSocket::State {
                 matches(body, 16, active->server) && matches(body, 32, *ping) &&
                 (body[48] == std::byte{} || body[48] == std::byte{1})) {
                 ping.reset();
-                next_ping = now + 250000;
+                active->activity = now;
+                next_ping = now + ping_interval_us;
                 if (body[48] == std::byte{})
                     begin(active->peer);
                 return {};
