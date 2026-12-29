@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=LARP
+Comment=Share your screen with a friend
+Exec=larp
+Icon=larp
+Categories=Network;RemoteAccess;
+Terminal=false
+StartupWMClass=larp

@@ -1,0 +1,9 @@
+LARP's own code is under the MIT license, in the file "larp".
+
+This download also contains x264 and parts of FFmpeg, which are under the GNU General Public
+License, version 2 or later. The download as a whole is therefore under that license, whose text
+is in the file "ffmpeg". The source code of the exact versions used is published next to the
+download, and LARP's source, with the build script, is at
+https://github.com/VitorCesarinoMarchese/larp
+
+The other files here are the licenses of the remaining parts.
