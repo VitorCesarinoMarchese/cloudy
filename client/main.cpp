@@ -16,6 +16,7 @@
 #include <fstream>
 #include <iomanip>
 #include <iostream>
+#include <utility>
 #include <vector>
 int main(int argc, char **argv) {
     try {
@@ -75,6 +76,7 @@ int main(int argc, char **argv) {
         bool dependent_stream = false;
         std::uint64_t decode_us = 0, decode_attempts = 0;
         std::uint64_t presented = 0, present_us = 0, present_max_us = 0;
+        std::uint64_t shown_at = 0, longest_gap_us = 0; // Since the last report.
         std::optional<Endpoint> peer;
         std::array<std::byte, datagram_size> wire{};
         std::uint64_t packets = 0, bytes = 0, valid = 0, corrupt = 0, foreign = 0;
@@ -119,7 +121,8 @@ int main(int argc, char **argv) {
             if (view_mode)
                 std::cout << " Presented: " << presented
                           << " Present mean us: " << (presented ? present_us / presented : 0)
-                          << " Present max us: " << present_max_us;
+                          << " Present max us: " << present_max_us
+                          << " Longest gap ms: " << std::exchange(longest_gap_us, 0) / 1000;
             if (pipe)
                 std::cout << " Superseded pictures: " << pipe->superseded();
             if (socket.secured())
@@ -200,9 +203,13 @@ int main(int argc, char **argv) {
                 }
                 if (skipped)
                     ++waiting;
-                else if (correct)
+                else if (correct) {
                     ++valid;
-                else
+                    const auto shown = now_us();
+                    if (shown_at)
+                        longest_gap_us = std::max(longest_gap_us, shown - shown_at);
+                    shown_at = shown;
+                } else
                     ++corrupt;
             }
         };
