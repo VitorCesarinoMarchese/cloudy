@@ -5,6 +5,7 @@
 #include "codec/options.hpp"
 #include "common/runtime.hpp"
 #include "media/raw_frame.hpp"
+#include "media/stream_size.hpp"
 #include "platform/udp.hpp"
 #include "protocol/packet.hpp"
 #include "transport/adaptive_sender.hpp"
@@ -34,6 +35,7 @@ int capture_main(int argc, char **argv, const larp::NetworkOptions &network) {
     std::vector<std::byte> compressed(h264 ? h264_capacity : 0);
     std::unique_ptr<H264Encoder> encoder;
     Dimensions encoder_size{};
+    StreamSize stream_size;
     std::uint64_t encode_us = 0, encoded_bytes = 0;
     // Asked first, so an unusable codec fails before the user picks a screen.
     const auto modifiers = importable_modifiers(options.backend);
@@ -104,12 +106,15 @@ int capture_main(int argc, char **argv, const larp::NetworkOptions &network) {
                           << '\n'
                           << std::flush;
             if (h264) {
+                fitted = stream_size.fit(fitted, feedback.bitrate());
                 if (!encoder || encoder_size != fitted) {
                     encoder = std::make_unique<H264Encoder>(fitted.width, fitted.height, fps,
                                                             options.backend, feedback.bitrate(),
                                                             options.coding);
                     encoder_size = fitted;
-                    std::cout << "Encoder: " << encoder->name() << '\n' << std::flush;
+                    std::cout << "Encoder: " << encoder->name() << ' ' << fitted.width << 'x'
+                              << fitted.height << '\n'
+                              << std::flush;
                 }
                 const auto data = compress(&*captured);
                 capture->release(); // Sending can take most of a frame period.

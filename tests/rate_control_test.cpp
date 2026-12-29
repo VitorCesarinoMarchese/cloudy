@@ -95,5 +95,37 @@ int main() {
     auto p = maximum.probe(3000000);
     CHECK(p);
     CHECK(maximum.accept({*p, 3000000, {120, 0, 12, 0, 0, 0, 12000}}, 3100000));
-    CHECK(maximum.bitrate() < max_bitrate); // RTT growth alone can signal congestion.
+    CHECK(maximum.bitrate() == max_bitrate); // One late reply is jitter.
+    for (std::uint64_t i = 13; i < 15; ++i) {
+        p = maximum.probe(i * 250000);
+        CHECK(p);
+        CHECK(maximum.accept({*p, i * 250000, {i * 10, 0, i, 0, 0, 0, i * 1000}},
+                             i * 250000 + 100000));
+    }
+    CHECK(maximum.bitrate() < max_bitrate); // Lasting RTT growth alone signals congestion.
+
+    // Counters: expected, missing, completed, dropped, skipped, corrupt, bytes.
+    const auto after = [](FeedbackCounters second, std::uint64_t delay = 0) {
+        RateControl link(1000000, 7, 0);
+        FeedbackCounters counters{};
+        for (std::uint64_t i = 1; i <= 12; ++i) {
+            const auto next = link.probe(i * 250000);
+            CHECK(next);
+            CHECK(link.accept({*next, i * 250000, counters},
+                              i * 250000 + 10000 + (i > 1 ? delay : 0)));
+            counters.expected += second.expected;
+            counters.missing += second.missing;
+            counters.completed += second.completed;
+            counters.dropped += second.dropped;
+            counters.skipped += second.skipped;
+            counters.bytes += second.bytes;
+        }
+        return link.bitrate();
+    };
+    CHECK(after({100, 0, 10, 0, 0, 0, 1000}) > 1000000);
+    CHECK(after({100, 5, 7, 3, 0, 0, 1000}) == 1000000); // Wi-Fi: a few packets, 30% of frames.
+    CHECK(after({100, 5, 7, 3, 0, 0, 1000}, 40000) < 1000000);
+    CHECK(after({100, 0, 10, 0, 0, 0, 1000}, 40000) > 1000000);
+    CHECK(after({100, 12, 5, 5, 0, 0, 1000}) < 1000000);
+    CHECK(after({10, 0, 10, 0, 3, 0, 1000}) < 1000000); // Frames lost whole.
 }
