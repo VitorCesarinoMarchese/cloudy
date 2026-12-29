@@ -85,9 +85,24 @@ decode it with VAAPI or limit it with `--adaptive`.
 
 ## Measurements
 
-These predate low-power encoding.
+The i5-1235U laptop streamed its own 1920×1080 monitor to itself at 60 FPS for 40
+seconds, with a moving test pattern on screen, fixed quality, and VAAPI on both sides:
 
-On an Intel i5-1235U laptop, a live 1920×1080 monitor at 30 FPS and 8,000 kbps for
+| | |
+| --- | ---: |
+| Captured / presented | 2,391 / 2,391 |
+| Lost or corrupt | 0 |
+| Frame age when encoding began | 4.9 ms mean, 10.8 ms max |
+| Encode | 5.6 ms |
+| Decode | 8.9 ms |
+| Sender CPU | 13.1% of one core |
+| Receiver CPU | 69.1% of one core |
+
+Frames came from GPU memory. Decoding was slower than the 3.0 ms above; one GPU was
+also encoding, compositing, and showing the pattern, but the cause was not isolated.
+See the [log](../benchmarks/results/vaapi-live-60fps-laptop.log).
+
+An earlier run predates low-power encoding. On the same Intel i5-1235U laptop, a live 1920×1080 monitor at 30 FPS and 8,000 kbps for
 20 seconds used 3.7% of one core on the sender. All 590 captured frames were
 presented, with no loss or corruption. Average video bitrate was 4.3 Mbps, and
 encoding took 5.8 ms, nearly all of it waiting for the GPU. See the
@@ -111,5 +126,5 @@ repetition. All pass on the laptop above in Release
 and with AddressSanitizer, LeakSanitizer, and UndefinedBehaviorSanitizer. CI has no
 GPU and only compiles this code.
 
-Not tested: AMD GPUs, compositors other than Hyprland, live capture above 30 FPS,
+Not tested: AMD GPUs, compositors other than Hyprland, live capture above 60 FPS,
 and a machine whose monitor and encoder belong to different GPUs.
