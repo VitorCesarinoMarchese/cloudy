@@ -103,6 +103,19 @@ never ran out of buffers before or after at 60 Hz. See the
 [log](../benchmarks/results/capture-source-laptop.log). This source sends shared
 memory, so the benchmark does not cover GPU buffers from a real compositor.
 
+## Resolution changes
+
+The host opens a new encoder, which starts with a keyframe, when the streamed size
+changes. The receiver follows without reconnecting. `capture-resize` alternates the
+test source between 1920×1080 and another size: 1280×720, 2560×1440, and 1080×1920
+every 400 ms, then 1279×719 every 60 ms. It fails if a buffer is malformed, the
+receiver sees corruption, or it decodes fewer than 90% of the captured frames. It also
+closes the source during a stream, which must end the host with a clear error.
+
+The test needs a PipeWire session, so CI does not run it. Enable it, and the same test
+with VAAPI encoding, with `-DLARP_TEST_PIPEWIRE=ON`. Changing the resolution of a real
+monitor during a stream, and resizing GPU buffers, are untested.
+
 ## Raw-frame envelope
 
 The existing version-one UDP packet header is unchanged. Its reassembled payload in explicit raw mode begins with this big-endian envelope:

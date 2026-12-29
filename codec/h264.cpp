@@ -243,6 +243,9 @@ struct H264Encoder::Impl {
             } else {
                 check(av_opt_set(ctx->priv_data, "rc_mode", "CQP", 0));
                 check(av_opt_set_int(ctx->priv_data, "qp", 23, 0));
+                // Nothing limits the bitrate here, and CABAC at high bitrates takes a
+                // CPU decoder longer than a frame. CAVLC costs about 13% more bits.
+                check(av_opt_set(ctx->priv_data, "coder", "cavlc", 0));
             }
 #endif
         } else {
@@ -455,21 +458,26 @@ struct H264Decoder::Impl {
     bool hardware_failed = false;
     bool needs_reset = false;
     bool needs_key = true;
+    AVPixelFormat hardware() const {
+        return backend == CodecBackend::nvidia  ? AV_PIX_FMT_CUDA
+               : backend == CodecBackend::vaapi ? AV_PIX_FMT_VAAPI
+                                                : AV_PIX_FMT_NONE;
+    }
     static AVPixelFormat hardware_format(AVCodecContext *ctx,
                                          const AVPixelFormat *formats) noexcept {
         auto &self = *static_cast<Impl *>(ctx->opaque);
         self.hardware_failed = false;
-        bool cuda = false;
+        const auto wanted = self.hardware();
+        bool offered = false;
         for (const auto *p = formats; *p != AV_PIX_FMT_NONE; ++p)
-            if (*p == AV_PIX_FMT_CUDA)
-                cuda = true;
-        if (!cuda || ctx->coded_width <= 0 || ctx->coded_width > max_coded_width ||
+            if (*p == wanted)
+                offered = true;
+        if (!offered || ctx->coded_width <= 0 || ctx->coded_width > max_coded_width ||
             ctx->coded_height <= 0 || ctx->coded_height > max_coded_height ||
             ctx->sw_pix_fmt != AV_PIX_FMT_YUV420P)
             return AV_PIX_FMT_NONE;
         AVBufferRef *frames = nullptr;
-        if (avcodec_get_hw_frames_parameters(ctx, ctx->hw_device_ctx, AV_PIX_FMT_CUDA, &frames) <
-            0) {
+        if (avcodec_get_hw_frames_parameters(ctx, ctx->hw_device_ctx, wanted, &frames) < 0) {
             self.hardware_failed = true;
             return AV_PIX_FMT_NONE;
         }
@@ -488,7 +496,10 @@ struct H264Decoder::Impl {
         }
         ctx->hw_frames_ctx = frames;
         self.hardware_failed = false;
-        return AV_PIX_FMT_CUDA;
+        return wanted;
+    }
+    const char *label() const {
+        return backend == CodecBackend::nvidia ? "NVDEC" : "VAAPI decoding";
     }
     void open_context() {
         const auto *codec = avcodec_find_decoder_by_name("h264");
@@ -496,22 +507,23 @@ struct H264Decoder::Impl {
         ctx = context(codec);
         ctx->flags |= AV_CODEC_FLAG_LOW_DELAY;
         ctx->err_recognition = AV_EF_EXPLODE | AV_EF_CAREFUL;
-        if (backend == CodecBackend::nvidia) {
+        if (backend != CodecBackend::software) {
+            const auto type =
+                backend == CodecBackend::nvidia ? AV_HWDEVICE_TYPE_CUDA : AV_HWDEVICE_TYPE_VAAPI;
             bool supported = false;
             for (int i = 0; const auto *config = avcodec_get_hw_config(codec, i); ++i)
-                if (config->device_type == AV_HWDEVICE_TYPE_CUDA &&
-                    config->pix_fmt == AV_PIX_FMT_CUDA &&
+                if (config->device_type == type && config->pix_fmt == hardware() &&
                     (config->methods & AV_CODEC_HW_CONFIG_METHOD_HW_DEVICE_CTX))
                     supported = true;
             if (!supported)
-                throw std::runtime_error("NVDEC is unavailable in this FFmpeg build");
+                throw std::runtime_error(std::string(label()) +
+                                         " is unavailable in this FFmpeg build");
             if (old && old->hw_device_ctx) {
                 ctx->hw_device_ctx = av_buffer_ref(old->hw_device_ctx);
                 if (!ctx->hw_device_ctx)
                     throw std::bad_alloc();
             } else {
-                check(av_hwdevice_ctx_create(&ctx->hw_device_ctx, AV_HWDEVICE_TYPE_CUDA, nullptr,
-                                             nullptr, 0));
+                check(av_hwdevice_ctx_create(&ctx->hw_device_ctx, type, nullptr, nullptr, 0));
             }
             ctx->opaque = this;
             ctx->get_format = hardware_format;
@@ -529,7 +541,9 @@ struct H264Decoder::Impl {
 H264Decoder::H264Decoder(CodecBackend backend) : impl_(std::make_unique<Impl>(backend)) {}
 H264Decoder::~H264Decoder() = default;
 std::string_view H264Decoder::name() const {
-    return impl_->backend == CodecBackend::nvidia ? "h264+nvdec" : "h264";
+    return impl_->backend == CodecBackend::nvidia  ? "h264+nvdec"
+           : impl_->backend == CodecBackend::vaapi ? "h264+vaapi"
+                                                   : "h264";
 }
 void H264Decoder::lose_reference() {
     impl_->needs_key = true;
@@ -570,13 +584,14 @@ std::optional<VideoFrame> H264Decoder::decode(std::span<const std::byte> encoded
     const auto sent = avcodec_send_packet(s.ctx.get(), s.input.get());
     const auto received = sent < 0 ? sent : avcodec_receive_frame(s.ctx.get(), s.output.get());
     if (s.hardware_failed)
-        throw std::runtime_error("NVDEC device or frame-pool initialization failed");
+        throw std::runtime_error(std::string(s.label()) +
+                                 ": device or frame-pool initialization failed");
     if (received < 0)
         return {};
     const auto &f = *s.output;
-    const bool hardware = s.backend == CodecBackend::nvidia;
+    const bool hardware = s.backend != CodecBackend::software;
     if (f.width != static_cast<int>(w) || f.height != static_cast<int>(h) ||
-        f.format != (hardware ? AV_PIX_FMT_CUDA : AV_PIX_FMT_YUV420P) ||
+        f.format != (hardware ? s.hardware() : AV_PIX_FMT_YUV420P) ||
         (key && !(f.flags & AV_FRAME_FLAG_KEY)) || f.decode_error_flags ||
         (f.flags & AV_FRAME_FLAG_CORRUPT))
         return {};

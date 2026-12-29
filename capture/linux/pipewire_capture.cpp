@@ -85,7 +85,7 @@ class PipeWireCapture final : public ScreenCapture {
     unsigned buffers_ = 0;
     bool gpu_ = false; // The negotiated format carries a modifier, so buffers are DMA-BUFs.
     void fail(const char *message) noexcept {
-        std::snprintf(error_.data(), error_.size(), "%s", message);
+        std::snprintf(error_.data(), error_.size(), "screen capture stopped: %s", message);
         pw_thread_loop_signal(loop_.get(), false);
     }
     static void state(void *data, pw_stream_state previous, pw_stream_state current,
@@ -93,7 +93,7 @@ class PipeWireCapture final : public ScreenCapture {
         if (current == PW_STREAM_STATE_ERROR)
             static_cast<PipeWireCapture *>(data)->fail(error ? error : "PipeWire stream error");
         else if (current == PW_STREAM_STATE_UNCONNECTED && previous != PW_STREAM_STATE_UNCONNECTED)
-            static_cast<PipeWireCapture *>(data)->fail("screen stream disconnected");
+            static_cast<PipeWireCapture *>(data)->fail("the stream disconnected");
     }
     static void added(void *data, pw_buffer *buffer) {
         auto &self = *static_cast<PipeWireCapture *>(data);

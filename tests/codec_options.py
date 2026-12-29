@@ -13,11 +13,6 @@ for command in commands:
     assert result.returncode != 0 and 'codec must be software, nvidia, or vaapi' in result.stderr, result
     assert 'Listening:' not in result.stdout and 'Encoder:' not in result.stdout, result
 
-result = subprocess.run([str(build / 'larp-client'), *commands[1][1:], '--codec', 'vaapi'],
-                        capture_output=True, text=True, timeout=3)
-assert result.returncode != 0 and 'VAAPI only encodes' in result.stderr, result
-assert 'Listening:' not in result.stdout, result
-
 result = subprocess.run([str(build / 'larp-host'), '--h264-synthetic', '127.0.0.1', '5000',
                          '1', '0', '--codec', 'nvidia'], capture_output=True, text=True, timeout=3)
 assert result.returncode != 0 and 'Encoder:' not in result.stdout, result
