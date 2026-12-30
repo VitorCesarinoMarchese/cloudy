@@ -21,6 +21,70 @@ const FRIEND_KEY: &str = "friend.key";
 const FRIEND_ADDRESS: &str = "friend.txt";
 const OWN_NAME: &str = "name.txt";
 
+/// The files of cloudy-link.
+pub const LINK: &str = "link.json";
+pub const LINK_KEY: &str = "link-session.key";
+pub const LINK_OWN: &str = "link-viewer.key";
+pub const LINK_VIDEO: &str = "link-watching.key";
+const SETTINGS: &str = "settings.json";
+
+/// How friends reach this PC. A friend's code says how to reach theirs.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Connection {
+    /// With cloudy-link, which needs no account.
+    Direct,
+    Tailscale,
+}
+
+#[derive(Serialize, Deserialize)]
+struct Settings {
+    connection: Connection,
+}
+
+/// Those who already sent friends a code for Tailscale keep it until they choose otherwise.
+pub fn connection() -> Connection {
+    match load::<Settings>(SETTINGS) {
+        Some(settings) => settings.connection,
+        None if file(SHARE_KEY).is_ok_and(|key| key.exists()) => Connection::Tailscale,
+        None => Connection::Direct,
+    }
+}
+
+pub fn save_connection(connection: Connection) -> Result<(), String> {
+    save(SETTINGS, &Settings { connection })
+}
+
+/// Someone who may watch this PC without asking.
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub struct Allowed {
+    pub id: String,
+    pub name: String,
+}
+
+pub fn allowed() -> Vec<Allowed> {
+    load::<Value>(LINK)
+        .and_then(|mut state| serde_json::from_value(state["friends"].take()).ok())
+        .unwrap_or_default()
+}
+
+/// Only while cloudy-link is not running, because the file is its own.
+pub fn forget_allowed(id: &str) -> Result<(), String> {
+    let mut state: Value = load(LINK).ok_or("Can't read the list of friends.")?;
+    if let Some(friends) = state["friends"].as_array_mut() {
+        friends.retain(|friend| friend["id"] != id);
+    }
+    let text = serde_json::to_vec_pretty(&state).map_err(|error| error.to_string())?;
+    save_secret(LINK, &text)
+}
+
+/// The code for friends, once cloudy-link is online.
+pub fn direct_invite() -> Result<Invite, String> {
+    load::<Value>(LINK)
+        .and_then(|state| Invite::direct(state["address"].as_str()?))
+        .ok_or("Cloudy could not make a code.".into())
+}
+
 pub struct Share {
     pub invite: Invite,
     pub key_file: PathBuf,
@@ -84,6 +148,36 @@ pub struct Person {
     pub id: String,
     pub name: String,
     pub pc: Option<String>,
+}
+
+/// The addresses of PCs that Tailscale reaches without a relay right now, and of this one. Empty if
+/// Tailscale does not answer.
+pub fn direct_addresses() -> Vec<Ipv4Addr> {
+    tailscale(&["status", "--json"])
+        .map(|output| parse_direct(&output.stdout))
+        .unwrap_or_default()
+}
+
+fn parse_direct(json: &[u8]) -> Vec<Ipv4Addr> {
+    let Ok(status) = serde_json::from_slice::<Value>(json) else {
+        return Vec::new();
+    };
+    // CurAddr is empty exactly when Tailscale would send to a relay, and PeerRelay is one too.
+    let direct = |peer: &&Value| {
+        let text = |name| peer[name].as_str().unwrap_or_default();
+        !text("CurAddr").is_empty() && text("PeerRelay").is_empty()
+    };
+    let peers = status["Peer"]
+        .as_object()
+        .into_iter()
+        .flat_map(|peers| peers.values());
+    peers
+        .filter(direct)
+        .chain([&status["Self"]])
+        .filter_map(|peer| peer["TailscaleIPs"].as_array())
+        .flatten()
+        .filter_map(|address| address.as_str()?.parse().ok())
+        .collect()
 }
 
 /// Who has this address on Tailscale.
@@ -193,7 +287,7 @@ pub fn share(fresh: bool) -> Result<Share, String> {
     }
     let key = read_key(&key_file).ok_or("Can't read the new key.")?;
     Ok(Share {
-        invite: Invite {
+        invite: Invite::Tailscale {
             host,
             port: PORT,
             key,
@@ -203,23 +297,26 @@ pub fn share(fresh: bool) -> Result<Share, String> {
     })
 }
 
-/// Saves a friend's key where only this user can read it.
-pub fn save_key(name: &str, key: &[u8; 32]) -> Result<(), String> {
+/// Saves a file that only this user can read.
+pub fn save_secret(name: &str, secret: &[u8]) -> Result<(), String> {
     let path = file(name)?;
-    if read_key(&path) == Some(*key) {
+    if fs::read(&path).is_ok_and(|old| old == secret) {
         return Ok(());
     }
-    new_key(&path)?;
-    // Writing into the existing file keeps its permissions.
+    // Starts as a new key, because cloudy-keygen makes the file private on every system. Writing
+    // into it keeps that.
+    let new = path.with_extension("new");
+    new_key(&new)?;
     fs::OpenOptions::new()
         .write(true)
         .truncate(true)
-        .open(&path)
-        .and_then(|mut file| file.write_all(key))
-        .map_err(|error| format!("Can't save the code: {error}"))
+        .open(&new)
+        .and_then(|mut file| file.write_all(secret))
+        .and_then(|()| fs::rename(&new, &path))
+        .map_err(|error| format!("Can't save {name}: {error}"))
 }
 
-pub fn forget_key(name: &str) -> Result<(), String> {
+pub fn forget_secret(name: &str) -> Result<(), String> {
     fs::remove_file(file(name)?).map_err(|error| format!("Can't delete the code: {error}"))
 }
 
@@ -228,7 +325,7 @@ pub fn remembered() -> Option<Invite> {
     let (address, key) = (file(FRIEND_ADDRESS).ok()?, file(FRIEND_KEY).ok()?);
     let text = fs::read_to_string(&address).ok()?;
     let (host, port) = text.trim().split_once(' ')?;
-    Some(Invite {
+    Some(Invite::Tailscale {
         host: host.parse().ok()?,
         port: port.parse().ok()?,
         key: read_key(&key)?,
@@ -267,6 +364,18 @@ mod tests {
         for unknown in ["", "peer not found", "127.0.0.1", "{}"] {
             assert_eq!(parse(unknown), None, "{unknown}");
         }
+    }
+
+    #[test]
+    fn knows_who_is_reached_directly() {
+        let status = r#"{"Self": {"TailscaleIPs": ["100.64.0.1", "fd7a::1"]}, "Peer": {
+            "a": {"TailscaleIPs": ["100.64.0.2"], "CurAddr": "192.0.2.1:41641", "PeerRelay": ""},
+            "b": {"TailscaleIPs": ["100.64.0.3"], "CurAddr": "", "Relay": "sao"},
+            "c": {"TailscaleIPs": ["100.64.0.4"], "CurAddr": "", "PeerRelay": "192.0.2.2:1:vni:2"},
+            "d": {"TailscaleIPs": ["100.64.0.5"]}}}"#;
+        let direct = ["100.64.0.2", "100.64.0.1"].map(|address| address.parse::<Ipv4Addr>().unwrap());
+        assert_eq!(parse_direct(status.as_bytes()), direct);
+        assert!(parse_direct(b"{}").is_empty() && parse_direct(b"off").is_empty());
     }
 
     #[test]

@@ -2,6 +2,7 @@
 mod engine;
 mod fit;
 mod friends;
+mod guard;
 mod invite;
 mod setup;
 mod sky;
@@ -18,6 +19,7 @@ use eframe::egui::{ScrollArea, text_selection::CCursorRange};
 use fit::Fit;
 use friends::{Friend, Friends, Nicknames};
 use invite::Invite;
+use setup::{Allowed, Connection};
 use sky::{CREAM, INK, Sky};
 use std::{sync::Arc, time::Duration};
 use stream::Stream;
@@ -59,6 +61,7 @@ enum Page {
     },
     Join(JoinPage),
     Watch(Stream),
+    Settings(SettingsPage),
 }
 
 struct JoinPage {
@@ -76,6 +79,27 @@ impl JoinPage {
             friends,
             renaming: None,
             code: String::new(),
+        }
+    }
+}
+
+struct SettingsPage {
+    connection: Connection,
+    /// Who can watch without asking, and whether that was just taken back. Their rows stay, so a
+    /// second click never removes someone else.
+    allowed: Vec<(Allowed, bool)>,
+    nicknames: Nicknames,
+}
+
+impl SettingsPage {
+    fn new() -> Self {
+        Self {
+            connection: setup::connection(),
+            allowed: setup::allowed()
+                .into_iter()
+                .map(|friend| (friend, false))
+                .collect(),
+            nicknames: Nicknames::load(),
         }
     }
 }
@@ -101,8 +125,9 @@ impl Renaming {
 
 struct App {
     page: Page,
-    /// What friends see when this user watches.
+    /// What friends see.
     name: String,
+    connection: Connection,
     error: Option<String>,
     sky: Sky,
     clouds: TextureHandle,
@@ -149,6 +174,7 @@ fn main() -> eframe::Result {
             Ok(Box::new(App {
                 page: Page::Home,
                 name: setup::own_name(),
+                connection: setup::connection(),
                 error: None,
                 sky,
                 clouds,
@@ -174,6 +200,7 @@ fn style(context: &egui::Context) {
     context.set_theme(Theme::Light); // The clouds are the theme.
     context.all_styles_mut(|style| {
         style.spacing.item_spacing = vec2(10.0, 10.0);
+        style.spacing.icon_spacing = 8.0;
         for font in style.text_styles.values_mut() {
             *font = FontId::proportional(BODY);
         }
@@ -241,7 +268,7 @@ impl App {
         self.page = Page::Home; // Stops the running stream before the next one needs its port.
         self.error = None;
         self.page = Page::Share {
-            stream: Stream::share(ctx, fresh),
+            stream: Stream::share(ctx, &self.name, fresh),
             copied: false,
             renaming: None,
         };
@@ -275,9 +302,88 @@ impl App {
         ui.add_space(4.0);
         self.error(ui);
         ui.horizontal(|ui| {
-            ui.label("You both need Tailscale.");
-            web_link(ui, "Get it", TAILSCALE_DOWNLOAD);
+            match self.connection {
+                Connection::Direct => {
+                    ui.label("Your friend only needs Cloudy.");
+                }
+                Connection::Tailscale => {
+                    ui.label("Needs Tailscale.");
+                    web_link(ui, "Get it", TAILSCALE_DOWNLOAD);
+                }
+            }
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                if ui.link("Settings").clicked() {
+                    self.error = None;
+                    self.page = Page::Settings(SettingsPage::new());
+                }
+            });
         });
+    }
+
+    fn settings(&mut self, ui: &mut egui::Ui) {
+        let Page::Settings(page) = &mut self.page else {
+            return;
+        };
+        name_field(ui, &mut self.name);
+        let before = page.connection;
+        ui.radio_value(
+            &mut page.connection,
+            Connection::Direct,
+            "Connect with Cloudy alone",
+        );
+        ui.radio_value(
+            &mut page.connection,
+            Connection::Tailscale,
+            "Connect with Tailscale",
+        );
+        if page.connection != before {
+            self.error = setup::save_connection(page.connection).err();
+            self.connection = setup::connection();
+        }
+        let about = match page.connection {
+            Connection::Direct => "Friends need no account. You let each one in once.",
+            Connection::Tailscale => "You both need Tailscale, and share your PC there.",
+        };
+        let text = match &self.error {
+            Some(error) => RichText::new(error).color(BRICK),
+            None => RichText::new(format!(
+                "{about} Each way has its own code. Video never uses a relay."
+            )),
+        };
+        message(ui, 92.0, text);
+        ui.label("Can watch without asking:");
+        let empty = match page.connection {
+            Connection::Direct => "No one yet.",
+            Connection::Tailscale => "Everyone who has your code.",
+        };
+        let count = match page.connection {
+            Connection::Direct => page.allowed.len(),
+            Connection::Tailscale => 0,
+        };
+        ui.scope(|ui| {
+            rows(ui, count, empty, |ui, row| {
+                let (friend, removed) = &mut page.allowed[row];
+                if !*removed && ui.link("Remove").clicked() {
+                    self.error = setup::forget_allowed(&friend.id).err();
+                    *removed = self.error.is_none();
+                }
+                let name = page.nicknames.get(&friend.id).unwrap_or(&friend.name);
+                let name = if name.is_empty() { "A friend" } else { name };
+                let text = if *removed {
+                    RichText::new(format!("Removed: {name}")).color(MUTED)
+                } else {
+                    RichText::new(name).color(INK)
+                };
+                ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                    ui.add(Label::new(text).truncate());
+                });
+            });
+        });
+        ui.add_space(4.0);
+        if button(ui, "Back", false, 52.0).clicked() {
+            self.error = setup::save_own_name(&self.name).err();
+            self.page = Page::Home;
+        }
     }
 
     fn join(&mut self, ui: &mut egui::Ui) {
@@ -286,14 +392,7 @@ impl App {
         };
         page.friends.update();
         let (mut watch, mut back) = (None, false);
-        ui.horizontal(|ui| {
-            ui.label("Your name");
-            TextEdit::singleline(&mut self.name)
-                .char_limit(setup::NAME_LETTERS)
-                .hint_text("What friends see")
-                .desired_width(f32::INFINITY)
-                .show(ui);
-        });
+        name_field(ui, &mut self.name);
         ui.scope(
             |ui| match friend_list(ui, &mut page.friends, &mut page.renaming) {
                 Some(Chosen::Watch(friend)) => watch = Some(Ok(friend)),
@@ -353,7 +452,9 @@ impl App {
         let window = ui.max_rect();
         let height = match self.page {
             Page::Watch(_) => window.height() - STATUS,
-            Page::Share { .. } | Page::Join(_) => SKY_HEIGHT.min(window.height() - CONTROLS) - ROWS - 10.0,
+            Page::Share { .. } | Page::Join(_) | Page::Settings(_) => {
+                SKY_HEIGHT.min(window.height() - CONTROLS) - ROWS - 10.0
+            }
             _ => SKY_HEIGHT.min(window.height() - CONTROLS),
         }
         .max(60.0);
@@ -468,7 +569,7 @@ impl App {
     fn update(&mut self, context: &egui::Context) {
         let stream = match &mut self.page {
             Page::Share { stream, .. } | Page::Watch(stream) => stream,
-            Page::Home | Page::Join(_) => return,
+            Page::Home | Page::Join(_) | Page::Settings(_) => return,
         };
         if let Some(result) = stream.update() {
             self.error = result.err();
@@ -502,15 +603,42 @@ fn open_with_desktop(url: &str) -> bool {
     true
 }
 
-fn status(ui: &mut egui::Ui, stream: &Stream) {
-    let (title, detail) = stream.stage.text();
-    let color = if stream.stage.live() { TEAL } else { INK };
-    let title = match stream.viewers.count() {
-        0 | 1 => title.into(),
-        count => format!("{count} friends are watching"),
-    };
-    message(ui, 28.0, RichText::new(title).size(LARGE).color(color));
-    message(ui, 44.0, RichText::new(detail));
+fn name_field(ui: &mut egui::Ui, name: &mut String) {
+    ui.horizontal(|ui| {
+        ui.label("Your name");
+        TextEdit::singleline(name)
+            .char_limit(setup::NAME_LETTERS)
+            .hint_text("What friends see")
+            .desired_width(f32::INFINITY)
+            .show(ui);
+    });
+}
+
+fn status(ui: &mut egui::Ui, stream: &mut Stream) {
+    let (title, detail) = stream.text();
+    let asking = stream.viewers.asking().is_some();
+    let color = if stream.stage.live() || asking { TEAL } else { INK };
+    ui.allocate_ui(vec2(ui.available_width(), 28.0), |ui| {
+        ui.set_min_height(28.0);
+        ui.add(Label::new(RichText::new(title).size(LARGE).color(color)).truncate());
+    });
+    // The question takes the place of the second line, which is empty otherwise.
+    ui.allocate_ui(vec2(ui.available_width(), 44.0), |ui| {
+        ui.set_min_height(44.0);
+        ui.spacing_mut().item_spacing.y = 0.0;
+        ui.add(Label::new(detail).wrap());
+        if asking {
+            ui.horizontal(|ui| {
+                if ui.link("Let them in").clicked() {
+                    stream.answer(true);
+                }
+                ui.add_space(12.0);
+                if ui.link("Decline").clicked() {
+                    stream.answer(false);
+                }
+            });
+        }
+    });
 }
 
 /// A list of people, of fixed height.
@@ -595,18 +723,28 @@ fn finish_renaming(nicknames: &mut Nicknames, finished: Option<Renaming>) {
     }
 }
 
-/// Who is watching. Names can be changed in place.
-fn viewer_list(ui: &mut egui::Ui, viewers: &mut Viewers, renaming: &mut Option<Renaming>) {
-    let mut finished = None;
+/// Who is watching. Names can be changed in place. Returns the one to remove, if single ones can be.
+fn viewer_list(
+    ui: &mut egui::Ui,
+    viewers: &mut Viewers,
+    renaming: &mut Option<Renaming>,
+    can_remove: bool,
+) -> Option<String> {
+    let (mut finished, mut removed) = (None, None);
     rows(ui, viewers.rows().len(), "No one is watching yet.", |ui, row| {
         let viewer = &viewers.rows()[row];
         if viewer.id().is_some_and(|id| is_renaming(renaming, row, id)) {
-            finished = rename_field(ui, renaming, None).or(finished.take());
+            let mut remove = false;
+            finished = rename_field(ui, renaming, can_remove.then_some(&mut remove)).or(finished.take());
+            if remove {
+                removed = viewer.id().map(String::from);
+                (*renaming, finished) = (None, None);
+            }
             return;
         }
         if let Some(id) = viewer.id()
             && ui
-                .link("Rename")
+                .link(if can_remove { "Edit" } else { "Rename" })
                 .on_hover_text("Only you see this name. Clear it to get the original back.")
                 .clicked()
         {
@@ -615,7 +753,9 @@ fn viewer_list(ui: &mut egui::Ui, viewers: &mut Viewers, renaming: &mut Option<R
         ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
             let (dot, _) = ui.allocate_exact_size(vec2(8.0, 8.0), Sense::hover());
             let name = viewers.name(viewer);
-            let (color, text) = if viewer.here {
+            let (color, text) = if viewer.unreachable() {
+                (MUTED, format!("Not direct: {name}"))
+            } else if viewer.here {
                 ui.painter().rect_filled(dot, 0, TEAL);
                 (INK, name)
             } else {
@@ -628,6 +768,7 @@ fn viewer_list(ui: &mut egui::Ui, viewers: &mut Viewers, renaming: &mut Option<R
         });
     });
     finish_renaming(&mut viewers.nicknames, finished);
+    removed
 }
 
 enum Chosen {
@@ -710,6 +851,7 @@ impl eframe::App for App {
             match &mut self.page {
                 Page::Home => self.home(ui),
                 Page::Join(_) => self.join(ui),
+                Page::Settings(_) => self.settings(ui),
                 Page::Watch(stream) => {
                     status(ui, stream);
                     ui.add_space(6.0);
@@ -721,7 +863,11 @@ impl eframe::App for App {
                     renaming,
                 } => {
                     status(ui, stream);
-                    ui.scope(|ui| viewer_list(ui, &mut stream.viewers, renaming));
+                    let can_remove = stream.can_remove();
+                    let removed = ui.scope(|ui| viewer_list(ui, &mut stream.viewers, renaming, can_remove));
+                    if let Some(id) = removed.inner {
+                        stream.remove(&id);
+                    }
                     let code = stream.code.clone();
                     ui.add_enabled_ui(code.is_some(), |ui| {
                         let text = if *copied { "Code copied" } else { "Copy code" };
@@ -732,15 +878,19 @@ impl eframe::App for App {
                     });
                     back = button(ui, "Stop sharing", false, 52.0).clicked();
                     ui.add_space(4.0);
-                    message(
-                        ui,
-                        44.0,
-                        RichText::new("Keep the code private. Anyone who has it can watch."),
-                    );
+                    let tailscale = self.connection == Connection::Tailscale;
+                    let about = if tailscale {
+                        "Keep the code private. Anyone who has it can watch."
+                    } else {
+                        "Send the code to friends only. You let each one in once."
+                    };
+                    message(ui, 44.0, RichText::new(about));
                     ui.horizontal(|ui| {
-                        web_link(ui, "Add a friend", TAILSCALE_MACHINES)
-                            .on_hover_text("Share this PC with them on Tailscale, once.");
-                        ui.add_space(12.0);
+                        if tailscale {
+                            web_link(ui, "Add a friend", TAILSCALE_MACHINES)
+                                .on_hover_text("Share this PC with them on Tailscale, once.");
+                            ui.add_space(12.0);
+                        }
                         fresh = ui
                             .add_enabled(stream.code.is_some(), egui::Link::new("Make a new code"))
                             .on_hover_text("The old code stops working for everyone.")

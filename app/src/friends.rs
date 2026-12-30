@@ -46,32 +46,53 @@ impl Nicknames {
     }
 }
 
-/// The key is not in here. It has its own file, which only this user can read.
+/// Where a friend's PC is.
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum Place {
+    Tailscale {
+        host: Ipv4Addr,
+        port: u16,
+    },
+    /// The identity in its Tailcat address.
+    Direct {
+        identity: String,
+    },
+}
+
+/// The secret part of the code is not in here. It has its own file, which only this user can read.
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub struct Friend {
-    pub host: Ipv4Addr,
-    pub port: u16,
-    /// From Tailscale, once it answered.
+    #[serde(flatten)]
+    pub place: Place,
+    /// From Tailscale or from the friend, once it answered.
     person: Option<Person>,
 }
 
 impl Friend {
-    pub fn key_name(&self) -> String {
-        format!("friend-{}-{}.key", self.host, self.port)
+    /// The file with the session key, or with the Tailcat address.
+    pub fn secret_name(&self) -> String {
+        match &self.place {
+            Place::Tailscale { host, port } => format!("friend-{host}-{port}.key"),
+            // Not a choice of the friend: it is hexadecimal.
+            Place::Direct { identity } => format!("friend-{}.address", &identity[..16]),
+        }
     }
 
     /// What a nickname belongs to.
     pub fn id(&self) -> String {
-        match &self.person {
-            Some(person) => person.id.clone(),
-            None => self.host.to_string(),
+        match (&self.person, &self.place) {
+            (_, Place::Direct { identity }) => identity.clone(),
+            (Some(person), _) => person.id.clone(),
+            (None, Place::Tailscale { host, .. }) => host.to_string(),
         }
     }
 
     pub fn full_name(&self) -> String {
-        match &self.person {
-            Some(person) => person.name.clone(),
-            None => format!("Friend at {}", self.host),
+        match (&self.person, &self.place) {
+            (Some(person), _) => person.name.clone(),
+            (None, Place::Tailscale { host, .. }) => format!("Friend at {host}"),
+            (None, Place::Direct { identity }) => format!("New friend {}", &identity[..4]),
         }
     }
 }
@@ -95,7 +116,10 @@ impl Friends {
         let unknown: Vec<_> = list
             .iter()
             .filter(|friend| friend.person.is_none())
-            .map(|friend| friend.host)
+            .filter_map(|friend| match friend.place {
+                Place::Tailscale { host, .. } => Some(host),
+                Place::Direct { .. } => None,
+            })
             .collect();
         let wake = context.clone();
         thread::spawn(move || {
@@ -118,8 +142,9 @@ impl Friends {
     /// Takes the names that Tailscale found since the last call.
     pub fn update(&mut self) {
         let mut changed = false;
-        for (host, person) in self.answers.try_iter() {
-            for friend in self.list.iter_mut().filter(|friend| friend.host == host) {
+        for (address, person) in self.answers.try_iter() {
+            let here = |friend: &&mut Friend| matches!(friend.place, Place::Tailscale { host, .. } if host == address);
+            for friend in self.list.iter_mut().filter(here) {
                 // A nickname given before now belongs to the PC, not to its address.
                 if let Some(name) = self.nicknames.get(&friend.id()).map(String::from) {
                     let _ = self.nicknames.set(friend.id(), "");
@@ -153,19 +178,21 @@ impl Friends {
     pub fn remove(&mut self, friend: &Friend) -> Result<(), String> {
         self.list.retain(|other| other != friend);
         setup::save(FRIENDS, &self.list)?;
-        setup::forget_key(&friend.key_name())
+        setup::forget_secret(&friend.secret_name())
     }
 }
 
 fn add(list: &mut Vec<Friend>, invite: &Invite) -> Result<Friend, String> {
-    let new = Friend {
-        host: invite.host,
-        port: invite.port,
-        person: None,
+    let (place, secret) = match invite {
+        &Invite::Tailscale { host, port, key } => (Place::Tailscale { host, port }, key.to_vec()),
+        Invite::Direct(bytes) => {
+            let identity = Invite::identity(bytes);
+            (Place::Direct { identity }, Invite::address(bytes).into_bytes())
+        }
     };
-    setup::save_key(&new.key_name(), &invite.key)?;
-    let same = |friend: &&Friend| (friend.host, friend.port) == (new.host, new.port);
-    if let Some(friend) = list.iter().find(same) {
+    let new = Friend { place, person: None };
+    setup::save_secret(&new.secret_name(), &secret)?;
+    if let Some(friend) = list.iter().find(|friend| friend.place == new.place) {
         return Ok(friend.clone());
     }
     list.push(new.clone());
@@ -173,7 +200,47 @@ fn add(list: &mut Vec<Friend>, invite: &Invite) -> Result<Friend, String> {
     Ok(new)
 }
 
-/// Where cloudy-client finds the key.
-pub fn key_file(friend: &Friend) -> Result<PathBuf, String> {
-    setup::file(&friend.key_name())
+/// Remembers what a friend without Tailscale calls themselves.
+pub fn introduce(friend: &Friend, name: &str) {
+    let name = setup::clean(name);
+    let mut list: Vec<Friend> = setup::load(FRIENDS).unwrap_or_default();
+    for known in list.iter_mut().filter(|known| known.place == friend.place) {
+        let person = Some(Person {
+            id: known.id(),
+            name: name.clone(),
+            pc: None,
+        });
+        if !name.is_empty() && known.person != person {
+            known.person = person;
+            let _ = setup::save(FRIENDS, &list); // They say it again next time.
+            return;
+        }
+    }
+}
+
+/// Where cloudy-client or cloudy-link finds the secret.
+pub fn secret_file(friend: &Friend) -> Result<PathBuf, String> {
+    setup::file(&friend.secret_name())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_the_list_from_before_direct_friends() {
+        let old = r#"[{"host":"100.64.0.1","port":47100,"person":null}]"#;
+        let list: Vec<Friend> = serde_json::from_str(old).unwrap();
+        assert_eq!(list[0].secret_name(), "friend-100.64.0.1-47100.key");
+        assert_eq!(serde_json::to_string(&list).unwrap(), old);
+        let new = Friend {
+            place: Place::Direct {
+                identity: "ab".repeat(32),
+            },
+            person: None,
+        };
+        let text = serde_json::to_string(&new).unwrap();
+        assert_eq!(serde_json::from_str::<Friend>(&text).unwrap(), new);
+        assert_eq!(new.secret_name(), "friend-abababababababab.address");
+    }
 }

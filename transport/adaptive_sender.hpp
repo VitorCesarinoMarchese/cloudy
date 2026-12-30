@@ -74,6 +74,9 @@ class AdaptiveSender {
     bool key_wanted() const {
         return key_wanted_;
     }
+    void want_key() {
+        key_wanted_ = listen_;
+    }
     void key_sent(std::uint64_t frame) {
         key_wanted_ = false;
         key_frame_ = frame;

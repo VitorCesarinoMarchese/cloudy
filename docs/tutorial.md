@@ -9,19 +9,12 @@ One person **shares** and the other **watches**. In the pictures, Alex shares an
 - [Share your screen](#share-your-screen)
 - [Watch a friend](#watch-a-friend)
 - [Next time](#next-time)
+- [Use Tailscale instead](#use-tailscale-instead)
 - [If something goes wrong](#if-something-goes-wrong)
 
 ## Before you start
 
-You both need a Linux PC, Tailscale, and Cloudy. There is no Windows version to download yet.
-
-### 1. Install Tailscale
-
-Tailscale connects your PCs privately over the internet. Each of you uses your own account.
-[Install it](https://tailscale.com/download) and sign in. On Linux, its page gives you two
-commands to paste in a terminal. That is the only time you need one.
-
-### 2. Download Cloudy
+You both need a Linux PC and Cloudy. There is no Windows version to download yet.
 
 1. Download **Cloudy-x86_64.AppImage** from the
    [latest release](https://github.com/VitorCesarinoMarchese/cloudy/releases/latest).
@@ -39,42 +32,35 @@ Click **Share my screen**. Your desktop asks which screen to share. Choose one a
 
 <img src="images/tutorial-share.png" width="345" alt="Cloudy waiting for a friend, with the buttons Copy code and Stop sharing">
 
-### 2. Let your friend reach your PC
+### 2. Send the code
 
-Do this once for each friend. Skip it for your own PCs on the same Tailscale account.
+Click **Copy code** and send it to your friend. It stays the same every time you share.
 
-1. Click **Add a friend**. Tailscale's page with your machines opens in your browser.
-2. Find this PC, open its **⋯** menu, and select **Share**.
-3. Copy the share link and send it to your friend. They open it and accept.
+### 3. Let your friend in
 
-Your friend can now reach this PC, but not your other ones. You can take it back on the same page.
+The first time a friend joins, Cloudy asks you and shows a number. Your friend sees a number too.
+Ask them to read it to you, in a call or in person.
 
-### 3. Send the code
+<img src="images/tutorial-ask.png" width="345" alt="Cloudy says that Nina wants to watch, with a number and the links Let them in and Decline">
 
-Click **Copy code** and send it to your friend in a private message.
-
-> **Treat the code like a password.** It stays the same every time you share, and anyone who has
-> it and can reach your PC on Tailscale can watch. If it gets out, click **Make a new code**. The
-> old one stops working for everyone.
+- **It is the same number:** click **Let them in**. They won't have to ask again.
+- **It is another number, or you expect nobody:** click **Decline**. Someone else has your code.
+  Click **Make a new code**, and send the new one to your friends.
 
 ### 4. See who is watching
 
 Friends appear in a list when they join. About three seconds after someone leaves, it says so.
 
-<img src="images/tutorial-viewers.png" width="345" alt="The sharing page, listing nina on nina-pc as watching">
+<img src="images/tutorial-viewers.png" width="345" alt="The sharing page, listing Nina as watching">
 
-**Rename** gives someone a nickname that only you see. Up to eight friends can watch at once.
+**Edit** gives someone a nickname that only you see, or removes them. After that, they have to ask again. Up to eight friends can watch at once.
 
 Your friends see everything on that screen, including notifications. Click **Stop sharing** or
 close Cloudy to end it.
 
 ## Watch a friend
 
-### 1. Accept your friend's PC
-
-Open the Tailscale link that your friend sent you, and accept it. You do this once.
-
-### 2. Paste the code
+### 1. Paste the code
 
 1. Click **Watch a friend**.
 2. Type **your name**, if you want your friend to see one that you chose.
@@ -82,6 +68,12 @@ Open the Tailscale link that your friend sent you, and accept it. You do this on
 4. Click **Add & watch**.
 
 <img src="images/tutorial-watch.png" width="345" alt="The page to watch a friend, with a name typed in and an empty box for the code">
+
+### 2. Read your number
+
+The first time, Cloudy shows you a number. Read it to your friend, so that they know it is you.
+
+<img src="images/tutorial-number.png" width="345" alt="Cloudy showing the number to read to a friend">
 
 ### 3. Watch
 
@@ -105,10 +97,26 @@ If your friend stops and starts again, the video continues by itself.
 **To watch:** click **Watch a friend**, then **Watch** next to their name. **Edit** renames or
 removes them.
 
-<img src="images/tutorial-friends.png" width="345" alt="The page to watch a friend, with Alex on alex-pc saved in the list">
+<img src="images/tutorial-friends.png" width="345" alt="The page to watch a friend, with Alex saved in the list">
 
 **To update Cloudy:** download the new file and replace the old one. Your friends and your code are
 kept.
+
+## Use Tailscale instead
+
+If you both already use [Tailscale](https://tailscale.com/download), Cloudy can connect with it.
+Click **Settings** on the first page and choose **Connect with Tailscale**.
+
+<img src="images/tutorial-settings.png" width="345" alt="The settings, with your name, two ways to connect, and who can watch without asking">
+
+This changes the code that you send. With Tailscale:
+
+- The first time, click **Add a friend**. On Tailscale's page, open the **⋯** menu of this PC, select
+  **Share**, and send that link to your friend. They accept it once.
+- **Treat the code like a password.** Cloudy doesn't ask before it lets someone in. Anyone who has the code and can reach
+  your PC on Tailscale can watch.
+
+Friends who watch you don't choose anything. Their Cloudy sees from your code how to connect.
 
 ## If something goes wrong
 
@@ -116,7 +124,10 @@ kept.
 |---|---|
 | Nothing happens when you double-click the file | Allow it to run as a program in **Properties**. Cloudy needs Ubuntu 24.04, Debian 12, or newer, and working graphics drivers. |
 | "Cloudy needs Tailscale" or "Tailscale is off" | Install or open Tailscale, sign in, and try again. |
-| It stays on "Connecting…" | Check that your friend is sharing, that you accepted their PC on Tailscale, and that both PCs have Tailscale on. If they made a new code, ask for it. |
+| "Looking for your friend…" | Check that your friend is sharing and that both of you are online. If they made a new code, ask for it. |
+| "No direct connection yet" | Cloudy only sends video straight between your PCs, never through someone else's server. Some mobile, company and school networks don't allow that. Try another network on one side. |
+| "Your friend didn't let you in" | Ask them, then wait 30 seconds and try again. |
+| It stays on "Connecting…" with Tailscale | Check that your friend is sharing, that you accepted their PC on Tailscale, and that both PCs have Tailscale on. |
 | "That code is incomplete" | Copy the whole code again. It starts with `CLOUDY-`. |
 | "You didn't choose a screen" | Click **Share my screen** again, and accept when your desktop asks. |
 | "Cloudy is already sharing" | Close the other Cloudy window that is sharing. |

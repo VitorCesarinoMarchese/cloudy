@@ -3,8 +3,8 @@
 [![CI](https://github.com/VitorCesarinoMarchese/cloudy/actions/workflows/ci.yml/badge.svg)](https://github.com/VitorCesarinoMarchese/cloudy/actions/workflows/ci.yml)
 
 Cloudy shares your screen with friends, with little delay. Click **Share my screen**, send a friend the code,
-and they paste it to watch. The video goes over [Tailscale](https://tailscale.com), encrypted,
-with no Cloudy server or account.
+and they paste it to watch. The video is encrypted and goes straight from your PC to theirs, with no
+account and never through a relay.
 
 ![One copy of the app sharing, and another showing the video](docs/images/app.png)
 
@@ -15,13 +15,13 @@ There is no Windows download yet, and no sound.
 
 ## Quick start
 
-1. You and your friend both install [Tailscale](https://tailscale.com/download) and sign in.
-2. Both download `Cloudy-x86_64.AppImage`, allow it to run as a program in its **Properties**,
+1. You and your friend both download `Cloudy-x86_64.AppImage`, allow it to run as a program in its **Properties**,
    and double-click it.
-3. You click **Share my screen**. The first time, click **Add a friend** to share your PC with
-   them on Tailscale.
-4. You click **Copy code** and send it to them privately.
-5. They click **Watch a friend**, paste the code, and click **Add & watch**.
+2. You click **Share my screen**, then **Copy code**, and send it to them.
+3. They click **Watch a friend**, paste the code, and click **Add & watch**.
+4. The first time, they read you a number. If yours is the same, click **Let them in**.
+
+If you already use [Tailscale](https://tailscale.com), you can choose it in **Settings** instead.
 
 The [tutorial](docs/tutorial.md) shows each step with pictures, and what to do when something
 goes wrong.
@@ -32,25 +32,28 @@ goes wrong.
   graphics, or on the CPU.
 - Lets up to eight friends watch at once, and lists who is watching.
 - Remembers friends, so they paste your code only once.
+- Sends video only over a direct connection. Where none is possible, it says so and sends nothing.
 - Lowers the bitrate when the connection is slow, and recovers by itself from lost packets and
   restarts.
 
 It has been tested between two Linux PCs, one of them sharing a game over Wi-Fi. It has not been
-tried yet with a friend from another Tailscale account, or on AMD graphics. The
+tried yet on a friend's own PC, or on AMD graphics. The
 [app guide](docs/app.md#what-has-been-tested) lists what has and hasn't been tested.
 
 ## How it works
 
 ```text
-screen → PipeWire → H.264 encoder → encrypted UDP over Tailscale → decoder → window
+screen → PipeWire → H.264 encoder → encrypted UDP, always direct → decoder → window
                           ↑                      |
                           └── loss, delay, keyframe requests
 ```
 
-The streaming programs are written in C++23, and the app in Rust with
-[egui](https://github.com/emilk/egui). To read more:
+The streaming programs are written in C++23, the app in Rust with
+[egui](https://github.com/emilk/egui), and the connection in Go with
+[Tailcat](https://github.com/tailscale/tailcat). To read more:
 
 - [App](docs/app.md): the code, keys, and speed
+- [Connecting without an account](docs/link.md), and why no relay carries video
 - [Design decisions](docs/design.md) and the [network protocol](docs/protocol.md)
 - [Session security](docs/sessions.md): keys, encryption, and their limits
 - [Adaptive bitrate](docs/adaptive.md) and [packet pacing](docs/bandwidth.md)

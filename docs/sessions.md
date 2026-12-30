@@ -80,6 +80,10 @@ The picture is captured and encoded once. Each viewer has its own session keys, 
 bitrate control. The video follows the lowest of those bitrates, and leaves out anyone who has
 not answered for a second while others do. A keyframe for one viewer goes to all.
 
+With `--ask-parent`, a viewer who connects gets no video until the program that started the host
+writes `allow IP:PORT` to its standard input, with the address from `Viewer joined:`. `block IP:PORT` stops
+it again. The app uses this to keep video off Tailscale's relays.
+
 `secure-sessions` tests this on one machine. It has not been tried between two machines
 yet, nor with a machine shared from another Tailscale account.
 

@@ -12,14 +12,14 @@ New to Cloudy? The [tutorial](tutorial.md) shows each step with pictures.
 
 Get [the Linux download](download.md), or [build it](#build-it).
 
-Both people need [Tailscale](https://tailscale.com/download), signed in.
+Nothing else is needed. **Settings**, on the first page, switches to
+[Tailscale](https://tailscale.com/download) instead, which then both people need.
 
 **To share:**
 
-1. The first time with a friend, share your PC with them from the
-   [Tailscale machines page](https://login.tailscale.com/admin/machines). They accept once.
-2. Click **Share my screen** and choose a screen.
-3. Click **Copy code** and send it to your friend privately.
+1. Click **Share my screen** and choose a screen.
+2. Click **Copy code** and send it to your friend.
+3. The first time, they see a 6-digit number and read it to you. If yours is the same, click **Let them in**.
 
 **To watch:** click **Watch a friend**, paste the code, and click **Add & watch**. The friend is
 saved, so next time click **Watch** next to their name. **Edit** renames or removes them. **Your
@@ -42,6 +42,24 @@ seconds after someone leaves, the list says so.
 Everyone gets the same video, so one slow connection lowers the quality for all. Each viewer
 also needs their own share of the sharer's upload, up to 8 Mbps. There is no sound.
 
+## Two ways to connect
+
+| | Cloudy alone | Tailscale |
+|---|---|---|
+| Needs | nothing | an account and the program, for both |
+| Who can watch | friends you let in, each once | anyone with the code who can reach the PC on Tailscale |
+| Take it back from one friend | **Edit**, **Remove**, or in **Settings** | stop sharing the PC with them on Tailscale |
+
+New users start with Cloudy alone. Those who shared before with Tailscale stay with it until they
+change it. The setting is only about how friends reach this PC: a friend's code says how to reach theirs. Each way has its own code.
+
+**Video never goes through a relay, either way.** Without a direct path, nothing is sent, and the
+app says so. [`cloudy-link`](link.md) does this inside the connection. With Tailscale, which has
+no such setting, the app asks it every second which friends are reached directly, and
+`cloudy-host` sends only to those. If a direct path is lost during a stream, up to about a second of
+encrypted video could pass a relay before that. Running `cloudy-host` by hand has this check only with
+[`--ask-parent`](sessions.md#let-the-viewer-connect-to-you).
+
 ## Build it
 
 It needs a stable Rust toolchain, 1.95 or newer. Build Cloudy first, as in the
@@ -49,17 +67,19 @@ It needs a stable Rust toolchain, 1.95 or newer. Build Cloudy first, as in the
 
 ```sh
 cargo build --release --manifest-path app/Cargo.toml
+link/build.sh build-link && cp build-link/cloudy-link build-release/  # Needs Go.
 CLOUDY_BIN=$PWD/build-release ./app/target/release/cloudy
 ```
 
-Set `CLOUDY_LOG=1` to also print the programs' status lines. `CLOUDY_BIN` is the folder that holds `cloudy-host`, `cloudy-client`, and `cloudy-keygen`. Without
+Set `CLOUDY_LOG=1` to also print the programs' status lines. `CLOUDY_BIN` is the folder that holds `cloudy-host`, `cloudy-client`, `cloudy-keygen`, and `cloudy-link`. Without
 it, the app looks in its own folder.
 
 ## How it works
 
-- **The code** is `CLOUDY-` and then Base64 of a version, the host's Tailscale IPv4 address, its
-  port, the 32-byte [session key](sessions.md), and a checksum. Anyone who has it and can
-  reach the PC on Tailscale can watch, so treat it like a password.
+- **The code** is `CLOUDY-` and then Base64 of a version, the content, and a checksum. The content is a
+  [Tailcat address](link.md#who-can-watch), or for Tailscale the PC's IPv4 address, port, and 32-byte
+  [session key](sessions.md). Anyone who has a Tailscale code and can
+  reach the PC there can watch, so treat it like a password.
 - **Keys** are files that only the user can read, in `~/.config/cloudy`, or
   `%LOCALAPPDATA%\cloudy` on Windows. The app moves a `larp` folder from before the rename there,
   and codes that start with `LARP-` still work.
@@ -107,6 +127,11 @@ The list was tested on that laptop too, with two viewers over its own Tailscale 
 nicknames, chosen names and saved friends with a real mouse and keyboard. `cloudy-host` also served a second PC over Tailscale at the
 same time, with synthetic video. The list has not been tried yet with a friend from another
 Tailscale account.
+
+Connecting without Tailscale, the settings page, and the relay rule were tested on that laptop
+with two copies of the app. For Tailscale, a stand-in for its program reported a relay: no video was sent, and it started,
+stopped and returned as the reported path changed. A real Tailscale relay was not tried. See also
+[what was tested of `cloudy-link`](link.md#what-has-been-tested).
 
 Two PCs were also tested: one shared its real screen, with a game running, and the other watched
 over Tailscale on Wi-Fi.

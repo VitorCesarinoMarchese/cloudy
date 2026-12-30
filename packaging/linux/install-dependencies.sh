@@ -6,4 +6,4 @@ apt-get update
 apt-get install -y --no-install-recommends \
   ca-certificates cmake curl dpkg-dev file g++ git libdrm-dev libegl-dev libgles-dev \
   libglib2.0-dev libpipewire-0.3-dev libsodium-dev libva-dev libx264-dev make nasm \
-  ninja-build pipewire-bin pkg-config python3 xz-utils
+  ninja-build patch pipewire-bin pkg-config python3 xz-utils

@@ -1,4 +1,5 @@
 #pragma once
+#include "common/parent.hpp"
 #include "common/runtime.hpp"
 #include "transport/adaptive_sender.hpp"
 #include "transport/session.hpp"
@@ -6,6 +7,8 @@
 #include <iostream>
 #include <memory>
 #include <optional>
+#include <ranges>
+#include <string>
 #include <string_view>
 #include <thread>
 #include <vector>
@@ -17,13 +20,15 @@ class Audience {
         std::shared_ptr<SessionSocket> socket;
         AdaptiveSender sender;
         Endpoint peer;
-        bool named = false;
-        Viewer(std::shared_ptr<SessionSocket> s, Endpoint p, std::uint32_t bitrate, bool dependent)
-            : socket(std::move(s)), sender(*socket, p, bitrate, dependent), peer(p) {}
+        bool named = false, allowed;
+        Viewer(std::shared_ptr<SessionSocket> s, Endpoint p, std::uint32_t bitrate, bool dependent,
+               bool allow)
+            : socket(std::move(s)), sender(*socket, p, bitrate, dependent), peer(p),
+              allowed(allow) {}
     };
     Endpoint destination_;
     std::uint32_t bitrate_;
-    bool dependent_;
+    bool dependent_, parent_allows_;
     std::shared_ptr<SessionSocket> direct_;
     std::unique_ptr<SessionListener> listener_;
     std::vector<std::unique_ptr<Viewer>> viewers_;
@@ -32,14 +37,36 @@ class Audience {
     void add(std::shared_ptr<SessionSocket> socket, Endpoint peer) {
         // Joining must not lower the quality for the others. A slow newcomer soon does.
         const auto start = bitrate();
-        viewers_.push_back(std::make_unique<Viewer>(std::move(socket), peer, start, dependent_));
+        viewers_.push_back(std::make_unique<Viewer>(std::move(socket), peer, start, dependent_,
+                                                    !parent_allows_));
+    }
+    static std::string text(const Endpoint &peer) {
+        std::string result;
+        for (const auto byte : peer.address)
+            result += std::to_string(int(byte)) + '.';
+        result.back() = ':';
+        return result + std::to_string(peer.port);
     }
     static void announce(std::string_view what, const Endpoint &peer, std::string_view name = {}) {
-        const auto &a = peer.address;
-        std::cout << "Viewer " << what << ": " << int(a[0]) << '.' << int(a[1]) << '.'
-                  << int(a[2]) << '.' << int(a[3]) << ':' << peer.port
-                  << (name.empty() ? "" : " ") << name << '\n'
+        std::cout << "Viewer " << what << ": " << text(peer) << (name.empty() ? "" : " ") << name
+                  << '\n'
                   << std::flush;
+    }
+    // "allow 100.64.0.1:4000" starts the video for that viewer, and "block" stops it.
+    void obey() {
+        for (const auto &line : ParentLines::instance().take())
+            for (auto &viewer : viewers_) {
+                const auto who = text(viewer->peer);
+                if (line == "block " + who)
+                    viewer->allowed = false;
+                else if (line == "allow " + who && !viewer->allowed) {
+                    viewer->allowed = true;
+                    viewer->sender.want_key(); // It missed the pictures before.
+                }
+            }
+    }
+    auto allowed() const {
+        return std::views::filter(viewers_, [](const auto &viewer) { return viewer->allowed; });
     }
     void admit() {
         if (!listener_)
@@ -53,6 +80,8 @@ class Audience {
     }
     void poll() {
         admit();
+        if (parent_allows_)
+            obey();
         for (auto &viewer : viewers_)
             viewer->sender.poll();
         if (!listener_)
@@ -83,7 +112,8 @@ class Audience {
     // Reaches out to destination, or with viewer_connects lets viewers reach out to it.
     Audience(Endpoint destination, const NetworkOptions &network, std::uint32_t bitrate = 0,
              bool dependent_frames = false)
-        : destination_(destination), bitrate_(bitrate), dependent_(dependent_frames) {
+        : destination_(destination), bitrate_(bitrate), dependent_(dependent_frames),
+          parent_allows_(network.parent_allows) {
         const auto local = network.local(destination, SessionRole::sender);
         if (network.viewer_connects) {
             listener_ = std::make_unique<SessionListener>(local, network);
@@ -99,7 +129,7 @@ class Audience {
             return;
         }
         std::cout << "Waiting for a viewer.\n" << std::flush;
-        while (viewers_.empty()) {
+        while (allowed().empty()) {
             poll();
             std::this_thread::sleep_for(std::chrono::milliseconds(5));
         }
@@ -122,7 +152,7 @@ class Audience {
     // that connection counts only if nobody else answers either.
     std::uint32_t bitrate() const {
         std::optional<std::uint32_t> answering, any;
-        for (const auto &viewer : viewers_) {
+        for (const auto &viewer : allowed()) {
             const auto bitrate = viewer->sender.bitrate();
             any = std::min(any.value_or(bitrate), bitrate);
             if (viewer->sender.answering())
@@ -131,22 +161,22 @@ class Audience {
         return answering.value_or(any.value_or(bitrate_));
     }
     bool key_wanted() const {
-        return std::ranges::any_of(viewers_,
+        return std::ranges::any_of(allowed(),
                                    [](const auto &viewer) { return viewer->sender.key_wanted(); });
     }
     void key_sent(std::uint64_t frame) {
-        for (auto &viewer : viewers_)
+        for (const auto &viewer : allowed())
             viewer->sender.key_sent(frame);
     }
     void remember(std::span<const std::byte> frame, std::uint64_t id, std::uint64_t timestamp) {
-        for (auto &viewer : viewers_)
+        for (const auto &viewer : allowed())
             viewer->sender.remember(frame, id, timestamp);
     }
     // The most careful of the viewers' pacing windows.
     std::chrono::nanoseconds pacing(std::size_t bytes, std::chrono::nanoseconds period,
                                     Clock::time_point due, Clock::time_point started) const {
         std::chrono::nanoseconds longest{};
-        for (const auto &viewer : viewers_)
+        for (const auto &viewer : allowed())
             longest = std::max(longest, viewer->sender.pacing(bytes, period, due, started));
         return longest;
     }
@@ -154,7 +184,7 @@ class Audience {
     void send(const Endpoint &, std::span<const std::byte> data) {
         if (listener_)
             listener_->service();
-        for (auto &viewer : viewers_)
+        for (const auto &viewer : allowed())
             viewer->socket->send(viewer->peer, data);
     }
     std::uint64_t resent() const {

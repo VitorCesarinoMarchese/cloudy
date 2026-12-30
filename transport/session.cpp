@@ -189,6 +189,10 @@ NetworkOptions take_network_options(int &argc, char **argv, SessionRole role) {
             result.viewer_connects = true;
             continue;
         }
+        if (option == "--ask-parent" && role == SessionRole::sender && !result.parent_allows) {
+            result.parent_allows = true;
+            continue;
+        }
         if (option != "--key-file" && option != "--peer" && option != "--bind") {
             argv[write++] = argv[i];
             continue;
@@ -209,6 +213,8 @@ NetworkOptions take_network_options(int &argc, char **argv, SessionRole role) {
     }
     argc = write;
     argv[argc] = nullptr;
+    if (result.parent_allows && !result.viewer_connects)
+        throw std::invalid_argument("--ask-parent requires --listen");
     if (result.viewer_connects) {
         if (result.key_file.empty())
             throw std::invalid_argument(std::string(reverse) + " requires --key-file");

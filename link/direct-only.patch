@@ -1,0 +1,60 @@
+Keeps the screen off relays. Tailscale's code sends data through a relay until it has a direct
+path, and again whenever it loses it. With this patch, only the messages that set up a connection
+may use a relay. Everything else, also encrypted, is discarded instead.
+
+diff -urN a/wgengine/magicsock/directonly.go b/wgengine/magicsock/directonly.go
+--- a/wgengine/magicsock/directonly.go
++++ b/wgengine/magicsock/directonly.go
+@@ -0,0 +1,25 @@
++package magicsock
++
++import (
++	"sync/atomic"
++
++	"tailscale.com/disco"
++)
++
++// Packets that were discarded because only a relay could have carried them, and those that a relay
++// did carry. cloudy-link uses these names, so it cannot be built without this patch.
++var RelayDiscarded, RelaySetupSent atomic.Int64
++
++// relayMay reports whether a relay may carry this packet: path discovery, the three messages of
++// WireGuard's handshake, and Tailcat's request to connect. Anything else could hold data. Tailcat
++// sends some path discovery itself, without isDisco.
++func relayMay(b []byte, isDisco bool) bool {
++	handshake := len(b) >= 4 && b[0] >= 1 && b[0] <= 3 && b[1]|b[2]|b[3] == 0
++	request := len(b) >= 4 && string(b[:4]) == "meow"
++	if isDisco || disco.LooksLikeDiscoWrapper(b) || handshake || request {
++		RelaySetupSent.Add(1)
++		return true
++	}
++	RelayDiscarded.Add(1)
++	return false
++}
+diff -urN a/wgengine/magicsock/endpoint.go b/wgengine/magicsock/endpoint.go
+--- a/wgengine/magicsock/endpoint.go
++++ b/wgengine/magicsock/endpoint.go
+@@ -1147,6 +1147,10 @@
+ 		}
+ 	}
+ 	var err error
++	if udpAddr.vni.IsSet() { // Another device passes it on, so that is a relay too.
++		RelayDiscarded.Add(int64(len(buffs)))
++		return nil
++	}
+ 	if hasUDPTransport && udpAddr.ap.IsValid() {
+ 		_, err = de.c.sendUDPBatch(flow, udpAddr, buffs, offset)
+ 
+diff -urN a/wgengine/magicsock/magicsock.go b/wgengine/magicsock/magicsock.go
+--- a/wgengine/magicsock/magicsock.go
++++ b/wgengine/magicsock/magicsock.go
+@@ -1755,6 +1755,9 @@
+ 		return c.sendUDP(addr, b, isDisco, isGeneveEncap)
+ 	}
+ 
++	if !relayMay(b, isDisco) {
++		return false, nil
++	}
+ 	regionID := tailcfg.DERPRegionID(addr.Port())
+ 	ch := c.derpWriteChanForRegion(regionID, pubKey)
+ 	if ch == nil {

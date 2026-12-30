@@ -1,6 +1,6 @@
 # The Linux download
 
-`Cloudy-x86_64.AppImage` is the whole [app](app.md) in one file of about 10 MB. There is nothing
+`Cloudy-x86_64.AppImage` is the whole [app](app.md) in one file of about 16 MB. There is nothing
 to install or build.
 
 ## Use it
@@ -42,6 +42,7 @@ creates a draft release, which stays private until someone publishes it.
   copy is used so that Cloudy still starts.
 - **Downloads are pinned.** The script checks the SHA-256 of FFmpeg, NVIDIA's headers and the
   AppImage tools. FFmpeg's was taken from a file whose signature was verified.
+- **`cloudy-link`** is built with a pinned Go, and its modules are checked against `link/go.sum`.
 - **The license** of the whole file is the GPL, version 2 or later, because of x264. Cloudy's own code stays under
   the MIT license. All license texts are in the file, in `usr/share/licenses`.
 

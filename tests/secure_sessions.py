@@ -364,6 +364,51 @@ def several_viewers(run):
     print('PASS: three viewers at once; joining and leaving did not disturb the first one')
 
 
+def parent_decides(run):
+    port, secured = str(unused_port()), ['--key-file', str(run.key)]
+    host = subprocess.Popen([str(run.build / 'cloudy-host'), '--h264-synthetic', '127.0.0.1', port, '240',
+                             '30', '--adaptive', '2000', '--listen', '--ask-parent', '--stop-on-eof', *secured],
+                            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+
+    def viewer():
+        image = run.directory / f'asked-{run.serial}.ppm'
+        client, log = run.start([str(run.build / 'cloudy-client'), '--h264', '127.0.0.1', port, '30', str(image),
+                                 '--connect', *secured])
+        for line in host.stdout:
+            if line.startswith('Viewer joined: '):
+                return line.split(': ')[1].strip(), log
+        raise AssertionError('the viewer did not join')
+
+    def tell(what, who):
+        host.stdin.write(f'{what} {who}\n')
+        host.stdin.flush()
+
+    try:
+        first, first_log = viewer()
+        time.sleep(1.5)
+        require(count(first_log.read_text(), 'Validated') == 0, 'video before the parent allowed it')
+        tell('allow', first)
+        time.sleep(1.5)
+        second, second_log = viewer()
+        time.sleep(1.5)
+        require(count(first_log.read_text(), 'Validated') >= 30, first_log.read_text())
+        require(count(second_log.read_text(), 'Validated') == 0, 'video for a viewer who was not allowed')
+        tell('allow', second)
+        tell('block', first)
+        time.sleep(1.5)
+        before = count(first_log.read_text(), 'Validated')
+        time.sleep(1.5)
+        require(count(first_log.read_text(), 'Validated') == before, 'video after the parent blocked it')
+        text = second_log.read_text()
+        require(count(text, 'Validated') >= 30 and count(text, 'Corrupt') == 0, text)
+    finally:
+        host.kill()
+        host.wait()
+        host.stdin.close()
+        host.stdout.close()
+    print('PASS: video only for the viewers that the parent allows')
+
+
 def viewer_connects(run):
     port = unused_port()  # For a host that is restarted on it.
     other = run.directory / 'uninvited.key'
@@ -426,6 +471,7 @@ def main():
             raw_heartbeat(run)
             viewer_connects(run)
             several_viewers(run)
+            parent_decides(run)
         finally:
             run.close()
 
