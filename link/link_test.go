@@ -159,11 +159,16 @@ func echo(t *testing.T, port string, sizes ...int) {
 
 func TestFriend(t *testing.T) {
 	region := relay(t)
+	discarded := magicsock.RelayDiscarded.Load()
 	s := share(t, region, newShareState())
 	viewer := key.NewNode()
 	v := watch(t, s.state.Address, viewer)
 
 	asks := s.next(t, "Asks: ")
+	// Without each other's addresses, two PCs behind firewalls find no direct path.
+	if magicsock.RelayDiscarded.Load() != discarded {
+		t.Fatal("the relay rule discarded a message that helps to connect")
+	}
 	if want := id(viewer.Public()) + " " + v.next(t, "Number:") + " nina"; asks != want {
 		t.Fatalf("sharer sees %q, viewer %q", asks, want)
 	}

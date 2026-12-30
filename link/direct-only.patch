@@ -5,21 +5,26 @@ may use a relay. Everything else, also encrypted, is discarded instead.
 diff -urN a/wgengine/magicsock/directonly.go b/wgengine/magicsock/directonly.go
 --- a/wgengine/magicsock/directonly.go
 +++ b/wgengine/magicsock/directonly.go
-@@ -0,0 +1,20 @@
+@@ -0,0 +1,25 @@
 +package magicsock
 +
-+import "sync/atomic"
++import (
++	"sync/atomic"
++
++	"tailscale.com/disco"
++)
 +
 +// Packets that were discarded because only a relay could have carried them, and those that a relay
 +// did carry. cloudy-link uses these names, so it cannot be built without this patch.
 +var RelayDiscarded, RelaySetupSent atomic.Int64
 +
 +// relayMay reports whether a relay may carry this packet: path discovery, the three messages of
-+// WireGuard's handshake, and Tailcat's request to connect. Anything else could hold data.
++// WireGuard's handshake, and Tailcat's request to connect. Anything else could hold data. Tailcat
++// sends some path discovery itself, without isDisco.
 +func relayMay(b []byte, isDisco bool) bool {
 +	handshake := len(b) >= 4 && b[0] >= 1 && b[0] <= 3 && b[1]|b[2]|b[3] == 0
 +	request := len(b) >= 4 && string(b[:4]) == "meow"
-+	if isDisco || handshake || request {
++	if isDisco || disco.LooksLikeDiscoWrapper(b) || handshake || request {
 +		RelaySetupSent.Add(1)
 +		return true
 +	}

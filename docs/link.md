@@ -68,8 +68,11 @@ Tailcat carries packets of up to 1,232 bytes and Cloudy's reach 1,248, so the la
   a stranger who skips the question, a wrong secret, and a relay-only network, where nothing but setup messages left.
 - Two copies of the app on one laptop with real mouse clicks: the same steps, and the sharer
   stopping and returning.
+- Two PCs in one home, one of them with a firewall: 10 of 10 attempts were direct within about a second.
+  Synthetic video at 30 FPS arrived without loss, and removing the viewer ended it at once.
 - An earlier prototype with the same rule, between two PCs on two networks: IPv6 was direct 7 of 7
-  times, IPv4 alone 8 of 12. The failed ones sent no video.
+  times, IPv4 alone 8 of 12. The failed ones sent no video. The prototype also discarded a message that
+  helps to connect, which is fixed, so the numbers may be better now.
 
 Not tested yet: this version between two networks, a friend's own PC, and Windows, where CI
 builds it and runs its tests. Tailcat is new, and nobody independent has reviewed Cloudy's use of it.
