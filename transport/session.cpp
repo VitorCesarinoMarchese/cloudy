@@ -461,6 +461,9 @@ SessionSocket::~SessionSocket() = default;
 Endpoint SessionSocket::local_endpoint() const { return socket_.local_endpoint(); }
 bool SessionSocket::secured() const { return state_ != nullptr; }
 std::uint64_t SessionSocket::generation() const { return state_ ? state_->generation : 0; }
+std::optional<Endpoint> SessionSocket::peer() const {
+    return state_ && state_->active ? std::optional(state_->active->peer) : std::nullopt;
+}
 std::uint64_t SessionSocket::rejected() const { return state_ ? state_->rejected : 0; }
 std::uint64_t SessionSocket::unsent() const { return state_ ? state_->unsent : 0; }
 void SessionSocket::connect(Endpoint destination) {

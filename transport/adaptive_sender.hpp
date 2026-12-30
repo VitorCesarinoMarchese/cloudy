@@ -22,8 +22,17 @@ class AdaptiveSender {
         if (socket_.generation() != generation_) {
             generation_ = socket_.generation();
             key_wanted_ = true; // A new receiver has no reference picture.
+            name_viewer();
             if (control_)
                 control_.emplace(control_->bitrate(), session(), now_us());
+        }
+    }
+    void name_viewer() const {
+        if (const auto peer = socket_.peer()) {
+            const auto &a = peer->address;
+            std::cout << "Viewer: " << int(a[0]) << '.' << int(a[1]) << '.' << int(a[2]) << '.'
+                      << int(a[3]) << '\n'
+                      << std::flush;
         }
     }
     static std::uint64_t session() {
@@ -53,6 +62,7 @@ class AdaptiveSender {
           listen_(dependent_frames) {
         if (bitrate)
             control_.emplace(bitrate, session(), now_us());
+        name_viewer();
     }
     std::uint32_t bitrate() const {
         return control_ ? control_->bitrate() : 0;

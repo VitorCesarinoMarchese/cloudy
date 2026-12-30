@@ -348,6 +348,7 @@ def viewer_connects(run):
     stayer, stayer_log = viewer(16)
     text = run.finish(first_host, first_log)
     require(count(text, 'Sessions') == 2 and count(text, 'Security rejected') >= 1, text)
+    require(text.count('Viewer: 127.0.0.1\n') == 2, f'the host did not name each viewer: {text}')
     require(re.search(r'Feedback: \d', text), f'feedback did not reach the host: {text}')
     before = count(stayer_log.read_text(), 'Validated')
     require(before >= 20, stayer_log.read_text())
