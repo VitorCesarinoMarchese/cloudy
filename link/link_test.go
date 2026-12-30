@@ -283,6 +283,15 @@ func TestNewCode(t *testing.T) {
 	}
 }
 
+func TestTurnedAwayAtTheDoor(t *testing.T) {
+	sharer, viewer := net.Pipe()
+	go newControl(sharer).send(message{Refused: true})
+	k := key.NewNode().Public()
+	if _, _, err := newControl(viewer).greetSharer(k, k, ""); !errors.Is(err, errRefused) {
+		t.Fatalf("ended with %v", err)
+	}
+}
+
 // With no direct path, both sides find each other, but no data may leave.
 func TestNeverUsesARelay(t *testing.T) {
 	envknob.Setenv("TS_DEBUG_ALWAYS_USE_DERP", "true")
