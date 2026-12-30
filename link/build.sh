@@ -13,12 +13,15 @@ cd "$source"
 go mod download tailscale.com github.com/tailscale/tailcat
 original=$(go list -m -f '{{.Dir}}' tailscale.com)
 patched=$work/tailscale
-if ! [ "$source/direct-only.patch" -ot "$patched/.patched" ] || [ "$(cat "$patched/.patched")" != "$original" ]; then
+version=$(echo "$original" && cat direct-only.patch open-first.patch)
+if [ "$(cat "$patched/.patched" 2> /dev/null)" != "$version" ]; then
   if [ -d "$patched" ]; then chmod -R u+w "$patched"; rm -rf "$patched"; fi
   cp -r "$original" "$patched"
   chmod -R u+w "$patched"
-  patch --quiet --fuzz=0 -d "$patched" -p1 < direct-only.patch
-  echo "$original" > "$patched/.patched"
+  for change in direct-only.patch open-first.patch; do
+    patch --quiet --fuzz=0 -d "$patched" -p1 < "$change"
+  done
+  echo "$version" > "$patched/.patched"
 fi
 cp go.mod "$work/link.mod"
 cp go.sum "$work/link.sum"
@@ -29,6 +32,7 @@ mkdir -p "$GOTMPDIR"
 if [ "${2:-}" = test ]; then
   go vet -modfile "$work/link.mod" .
   go test -modfile "$work/link.mod" -count=1 -timeout 100s .
+  (cd "$patched" && go test -count=1 -run TestOpeners ./wgengine/magicsock)
   exit
 fi
 # Leaves out the parts of Tailscale that Tailcat does not use.
