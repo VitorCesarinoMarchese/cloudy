@@ -77,9 +77,9 @@ The first time, Cloudy shows you a number. Read it to your friend, so that they 
 
 ### 3. Watch
 
-The video opens in the same window. The picture below shows a test pattern in place of a real screen.
+The video opens in the same window. The picture below shows a game running on another PC.
 
-<img src="images/tutorial-video.png" width="690" alt="The video, with the buttons Full screen and Stop">
+<img src="images/tutorial-video.png" width="690" alt="A game in the video, with the buttons Full screen and Stop">
 
 | To | Do this |
 |---|---|
