@@ -27,6 +27,7 @@ format, so that both versions can still connect.
 - [ ] Milestone 10: Windows rendering and Winsock transport
 - [ ] Milestone 11: Linux and Windows interoperability
 - [x] Milestone 12: Tailscale session security and network recovery
+- [ ] Milestone 13: friends list and connections without Tailscale ([plan](docs/friends.md))
 
 Milestone 5's NVIDIA backends pass their functional tests on real hardware, but
 not under LeakSanitizer. NVIDIA's driver leaks 279 bytes when a process opens one
@@ -46,7 +47,7 @@ Windows milestones 8 through 11 remain unimplemented and are deferred until a
 Windows test machine is available. Milestone 12 keeps Tailscale for internet
 transport and adds authenticated sessions and recovery. See
 [the session guide](docs/sessions.md). Direct NAT traversal and a separate relay
-are outside its current scope.
+are outside its scope; milestone 13 is a plan for them, and nothing of it is built.
 
 Milestone 12 passes local negative and recovery tests, sanitizer checks on both
 Linux nodes, and encrypted Tailscale streaming with sender and receiver

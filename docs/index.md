@@ -32,6 +32,7 @@ work is deferred.
 - [ ] 10. Windows rendering and Winsock transport. Unimplemented and deferred.
 - [ ] 11. Linux and Windows interoperability. Unimplemented and deferred.
 - [x] 12. Tailscale session security and network recovery. [[sessions|Authenticated sessions]]
+- [ ] 13. Friends list and connections without Tailscale. Planned, not built. [[friends|Security plan]]
 
 Milestone 12 keeps Tailscale. Custom NAT traversal and a separate relay are
 outside its scope. Windows milestones require a Windows test machine, which
