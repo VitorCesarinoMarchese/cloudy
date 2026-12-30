@@ -32,6 +32,8 @@ class SessionSocket {
     Endpoint local_endpoint() const;
     bool secured() const;
     std::uint64_t generation() const;
+    // The real address on the other end of the current session.
+    std::optional<Endpoint> peer() const;
     std::uint64_t rejected() const;
     std::uint64_t unsent() const;
     // Returns once a sender has a session. If the viewer connects, a sender waits for one

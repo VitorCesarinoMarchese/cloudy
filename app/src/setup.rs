@@ -3,12 +3,13 @@ use crate::{
     engine::{best_codec, program, quiet},
     invite::Invite,
 };
+use serde_json::Value;
 use std::{
     fs,
     io::{ErrorKind, Write},
     net::Ipv4Addr,
     path::{Path, PathBuf},
-    process::Stdio,
+    process::{Output, Stdio},
 };
 
 pub const PORT: u16 = 47100;
@@ -47,26 +48,50 @@ fn folder_in(base: &Path) -> Result<PathBuf, String> {
     Ok(folder)
 }
 
-/// This PC's address on Tailscale.
-pub fn address() -> Result<Ipv4Addr, String> {
+fn tailscale(arguments: &[&str]) -> Result<Output, String> {
     let mut candidates = vec![PathBuf::from("tailscale")];
     if cfg!(windows) {
         candidates.push(r"C:\Program Files\Tailscale\tailscale.exe".into());
     }
     for candidate in candidates {
-        match quiet(candidate).args(["ip", "-4"]).stdin(Stdio::null()).output() {
-            Ok(output) => {
-                return String::from_utf8_lossy(&output.stdout)
-                    .lines()
-                    .find_map(|line| line.trim().parse().ok())
-                    .filter(|_| output.status.success())
-                    .ok_or_else(|| "Tailscale is off. Open it, sign in, and try again.".into());
-            }
+        match quiet(candidate).args(arguments).stdin(Stdio::null()).output() {
+            Ok(output) => return Ok(output),
             Err(error) if error.kind() == ErrorKind::NotFound => {}
             Err(error) => return Err(format!("Tailscale did not start: {error}")),
         }
     }
     Err("Cloudy needs Tailscale. Install it, sign in, and try again.".into())
+}
+
+/// This PC's address on Tailscale.
+pub fn address() -> Result<Ipv4Addr, String> {
+    let output = tailscale(&["ip", "-4"])?;
+    String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .find_map(|line| line.trim().parse().ok())
+        .filter(|_| output.status.success())
+        .ok_or_else(|| "Tailscale is off. Open it, sign in, and try again.".into())
+}
+
+/// Who has this address on Tailscale: the person and their PC.
+pub fn owner(address: Ipv4Addr) -> Option<String> {
+    let output = tailscale(&["whois", "--json", &address.to_string()]).ok()?;
+    parse_owner(&output.stdout)
+}
+
+fn parse_owner(json: &[u8]) -> Option<String> {
+    let answer: Value = serde_json::from_slice(json).ok()?;
+    // Other people chose these names.
+    let name = |path| {
+        let text = answer.pointer(path)?.as_str()?;
+        let text: String = text.chars().filter(|letter| !letter.is_control()).collect();
+        Some(text.trim().to_owned()).filter(|text| !text.is_empty())
+    };
+    let person = name("/UserProfile/DisplayName").or_else(|| name("/UserProfile/LoginName"));
+    match (person, name("/Node/ComputedName")) {
+        (Some(person), Some(pc)) => Some(format!("{person} on {pc}")),
+        (person, pc) => person.or(pc),
+    }
 }
 
 // cloudy-keygen makes a file that only this user can read, on Linux and on Windows.
@@ -153,6 +178,17 @@ pub fn remembered() -> Option<Invite> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn names_a_viewer() {
+        let answer = br#"{"Node": {"ComputedName": "den-pc"}, "UserProfile": {"DisplayName": "Ana\n Lima"}}"#;
+        assert_eq!(parse_owner(answer).unwrap(), "Ana Lima on den-pc");
+        let answer = br#"{"Node": {"ComputedName": "den-pc"}, "UserProfile": {"DisplayName": ""}}"#;
+        assert_eq!(parse_owner(answer).unwrap(), "den-pc");
+        for unknown in ["", "peer not found", "127.0.0.1", "{}"] {
+            assert_eq!(parse_owner(unknown.as_bytes()), None, "{unknown}");
+        }
+    }
 
     #[test]
     fn keeps_the_codes_from_before_the_rename() {
