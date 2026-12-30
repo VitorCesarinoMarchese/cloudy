@@ -1,5 +1,6 @@
 #include "protocol/feedback.hpp"
 #include "protocol/packet.hpp"
+#include "protocol/viewer_name.hpp"
 #include <array>
 #include <iostream>
 #include <stdexcept>
@@ -69,5 +70,11 @@ int main() {
         (void)decode(std::span(wire).first(random % (datagram_size + 1)));
         (void)decode_keyframe_request(std::span(wire).first(random % 33));
     }
+    CHECK(decode_viewer_name(encode_viewer_name("Ana Lima")) == "Ana Lima");
+    CHECK(decode_viewer_name(encode_viewer_name("")).empty());
+    CHECK(decode_viewer_name(encode_viewer_name("Ana\nViewer left: 192.0.2.1:1")).empty());
+    CHECK(decode_viewer_name(encode_viewer_name(std::string(max_name_size, 'a'))).size() == max_name_size);
+    CHECK(decode_viewer_name(encode_viewer_name(std::string(max_name_size + 1, 'a'))).empty());
+    CHECK(!decode_feedback(encode_viewer_name("Ana")));
     std::cout << "protocol checks passed\n";
 }

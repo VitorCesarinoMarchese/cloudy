@@ -331,11 +331,14 @@ def several_viewers(run):
     port = str(unused_port())
     secured = ['--key-file', str(run.key)]
 
-    def viewer(seconds):
+    name = run.directory / 'name.txt'
+    name.write_text('João "J" Lima', encoding='utf-8')
+
+    def viewer(seconds, *more):
         mode = ['--view-h264'] if run.view else ['--h264']
         image = [] if run.view else [str(run.directory / f'shared-{run.serial}.ppm')]
         return run.start([str(run.build / 'cloudy-client'), *mode, '127.0.0.1', port, str(seconds),
-                          *image, '--connect', *secured])
+                          *image, '--connect', *secured, *more])
 
     host, host_log = run.start([str(run.build / 'cloudy-host'), '--h264-synthetic', '127.0.0.1', port,
                                 '270', '30', '--adaptive', '2000', '--listen', *secured])
@@ -345,10 +348,12 @@ def several_viewers(run):
     for guest, log in guests:
         text = run.finish(guest, log)
         require(count(text, 'Validated') >= 50 and count(text, 'Corrupt') == 0, text)
-    late, late_log = viewer(3)
+    late, late_log = viewer(3, '--name-file', str(name))
     text = run.finish(late, late_log)
     require(count(text, 'Validated') >= 50 and count(text, 'Corrupt') == 0, text)
     host_text = run.finish(host, host_log)
+    require(re.findall(r'^Viewer named: 127\.0\.0\.1:(\d+) (.*)$', host_text, re.MULTILINE) ==
+            [(viewers(host_text, 'joined')[3], 'João "J" Lima')], f'wrong viewer names: {host_text}')
     joined, left = viewers(host_text, 'joined'), viewers(host_text, 'left')
     require(len(set(joined)) == 4 and count(host_text, 'Sessions') == 4, host_text)
     require(sorted(left[:2]) == sorted(joined[1:3]) and joined[0] not in left,

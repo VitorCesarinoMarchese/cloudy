@@ -17,6 +17,7 @@ class Audience {
         std::shared_ptr<SessionSocket> socket;
         AdaptiveSender sender;
         Endpoint peer;
+        bool named = false;
         Viewer(std::shared_ptr<SessionSocket> s, Endpoint p, std::uint32_t bitrate, bool dependent)
             : socket(std::move(s)), sender(*socket, p, bitrate, dependent), peer(p) {}
     };
@@ -33,10 +34,11 @@ class Audience {
         const auto start = bitrate();
         viewers_.push_back(std::make_unique<Viewer>(std::move(socket), peer, start, dependent_));
     }
-    static void announce(std::string_view what, const Endpoint &peer) {
+    static void announce(std::string_view what, const Endpoint &peer, std::string_view name = {}) {
         const auto &a = peer.address;
         std::cout << "Viewer " << what << ": " << int(a[0]) << '.' << int(a[1]) << '.'
-                  << int(a[2]) << '.' << int(a[3]) << ':' << peer.port << '\n'
+                  << int(a[2]) << '.' << int(a[3]) << ':' << peer.port
+                  << (name.empty() ? "" : " ") << name << '\n'
                   << std::flush;
     }
     void admit() {
@@ -55,6 +57,11 @@ class Audience {
             viewer->sender.poll();
         if (!listener_)
             return; // Keeps trying to reach its only viewer.
+        for (auto &viewer : viewers_)
+            if (!viewer->named && !viewer->sender.name().empty()) {
+                viewer->named = true;
+                announce("named", viewer->peer, viewer->sender.name());
+            }
         std::erase_if(viewers_, [&](const auto &viewer) {
             if (viewer->socket->peer())
                 return false;

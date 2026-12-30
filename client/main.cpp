@@ -5,6 +5,7 @@
 #include "media/raw_frame.hpp"
 #include "platform/udp.hpp"
 #include "protocol/feedback.hpp"
+#include "protocol/viewer_name.hpp"
 #include "transport/reassembly.hpp"
 #include "transport/resend_buffer.hpp"
 #include "transport/session.hpp"
@@ -18,10 +19,33 @@
 #include <iostream>
 #include <utility>
 #include <vector>
+namespace {
+// The name comes in a file, because Windows changes other alphabets in arguments.
+std::string take_name(int &argc, char **argv) {
+    int write = 1;
+    std::string name;
+    for (int i = 1; i < argc; ++i) {
+        if (std::string_view(argv[i]) != "--name-file") {
+            argv[write++] = argv[i];
+            continue;
+        }
+        if (++i == argc || !name.empty())
+            throw std::invalid_argument("--name-file needs one path");
+        std::ifstream file(argv[i], std::ios::binary);
+        std::getline(file, name);
+        if (!cloudy::is_viewer_name(name))
+            throw std::invalid_argument("--name-file needs one line of text, at most 128 bytes");
+    }
+    argc = write;
+    argv[argc] = nullptr;
+    return name;
+}
+} // namespace
 int main(int argc, char **argv) {
     try {
         cloudy::take_stop_on_eof(argc, argv);
         const auto network = cloudy::take_network_options(argc, argv, cloudy::SessionRole::receiver);
+        const auto name = take_name(argc, argv);
         const std::string_view mode = argc > 1 ? argv[1] : "";
         const bool pipe_mode = mode == "--pipe-h264";
         const bool window_mode = mode == "--view-h264" || mode == "--view-raw";
@@ -38,7 +62,8 @@ int main(int argc, char **argv) {
                          "       cloudy-client --view-raw|--view-h264|--pipe-h264 BIND_IPv4 PORT SECONDS "
                          "[FRAME_TIMEOUT_MS] [--codec software|nvidia|vaapi]\n"
                          "       Secure modes also require --key-file PATH --peer IPv4\n"
-                         "       With --connect instead of --peer, the address is the host's\n";
+                         "       With --connect instead of --peer, the address is the host's\n"
+                         "       --name-file PATH tells the host what to call this viewer\n";
             return 1;
         }
         using namespace cloudy;
@@ -81,7 +106,7 @@ int main(int argc, char **argv) {
         std::array<std::byte, datagram_size> wire{};
         std::uint64_t packets = 0, bytes = 0, valid = 0, corrupt = 0, foreign = 0;
         std::uint64_t previous_valid = 0, previous_bytes = 0;
-        std::uint64_t feedback_time = 0;
+        std::uint64_t feedback_time = 0, name_time = 0;
         // Call before decoding: a keyframe completed by the same packet still counts.
         auto note_losses = [&] {
             const auto lost = reassembly.stats.dropped + reassembly.stats.skipped;
@@ -240,7 +265,7 @@ int main(int argc, char **argv) {
                 reassembly.reset_session();
                 resends.reset();
                 peer.reset();
-                feedback_time = 0;
+                feedback_time = name_time = 0;
                 last_frame = 0;
             }
             const auto now = now_us();
@@ -297,6 +322,11 @@ int main(int argc, char **argv) {
                 socket.send(*peer, encode_keyframe_request(reassembly.newest_finished()));
                 key_request_time = now;
                 ++key_requests;
+            }
+            // Repeated, because it can get lost.
+            if (!name.empty() && peer && now - name_time >= 2000000) {
+                socket.send(*peer, encode_viewer_name(name));
+                name_time = now;
             }
             if (now - report_time >= 1000000)
                 report(now);
