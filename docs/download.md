@@ -1,6 +1,6 @@
 # The Linux download
 
-`Cloudy-x86_64.AppImage` is the whole [app](app.md) in one file of about 10 MB. There is nothing
+`Cloudy-x86_64.AppImage` is the whole [app](app.md) in one file of about 16 MB. There is nothing
 to install or build.
 
 ## Use it
