@@ -437,11 +437,22 @@ fn open_with_desktop(url: &str) -> bool {
     true
 }
 
-fn status(ui: &mut egui::Ui, stage: Stage) {
+fn status(ui: &mut egui::Ui, stream: &Stream) {
+    let stage = stream.stage;
     let (title, detail) = stage.text();
     let color = if stage.live() { TEAL } else { INK };
     message(ui, 28.0, RichText::new(title).size(LARGE).color(color));
-    message(ui, 44.0, RichText::new(detail));
+    let viewer = stream.viewer.as_ref().filter(|_| stage == Stage::Sharing);
+    let Some(viewer) = viewer else {
+        return message(ui, 44.0, RichText::new(detail));
+    };
+    // Two lines, like the texts for the other stages. A long name is cut, and shown on hover.
+    ui.allocate_ui(vec2(ui.available_width(), 44.0), |ui| {
+        ui.set_min_height(44.0);
+        ui.spacing_mut().item_spacing.y = 0.0;
+        ui.add(Label::new(viewer).truncate());
+        ui.label(detail);
+    });
 }
 
 impl eframe::App for App {
@@ -478,12 +489,12 @@ impl eframe::App for App {
                 Page::Home => self.home(ui),
                 Page::Join => self.join(ui),
                 Page::Watch(stream) => {
-                    status(ui, stream.stage);
+                    status(ui, stream);
                     ui.add_space(6.0);
                     back = button(ui, "Stop watching", false, 52.0).clicked();
                 }
                 Page::Share { stream, copied } => {
-                    status(ui, stream.stage);
+                    status(ui, stream);
                     let code = stream.code.clone();
                     ui.add_enabled_ui(code.is_some(), |ui| {
                         let text = if *copied { "Code copied" } else { "Copy code" };

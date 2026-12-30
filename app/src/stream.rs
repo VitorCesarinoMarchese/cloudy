@@ -7,6 +7,7 @@ use crate::{
 };
 use eframe::egui;
 use std::{
+    net::Ipv4Addr,
     sync::mpsc::{Receiver, TryRecvError, channel},
     thread,
     time::Duration,
@@ -103,6 +104,9 @@ pub struct Stream {
     pub stage: Stage,
     pub code: Option<String>,
     pub screen: Screen,
+    /// The person and PC that watch, once Tailscale said so.
+    pub viewer: Option<String>,
+    asked: Option<Receiver<Option<String>>>,
     context: egui::Context,
     prepared: Option<Receiver<Result<Share, String>>>,
     process: Option<Process>,
@@ -122,6 +126,8 @@ impl Stream {
             stage: Stage::Preparing,
             code: None,
             screen: Screen::default(),
+            viewer: None,
+            asked: None,
             context: context.clone(),
             prepared: Some(prepared),
             process: None,
@@ -145,6 +151,8 @@ impl Stream {
         Ok(Self {
             stage: Stage::Connecting,
             code: None,
+            viewer: None,
+            asked: None,
             context: context.clone(),
             prepared: None,
             process: Some(start("cloudy-client", &arguments, Some(screen.clone()), context)?),
@@ -173,6 +181,18 @@ impl Stream {
         Ok(())
     }
 
+    fn ask_who(&mut self, address: Ipv4Addr) {
+        let (sender, asked) = channel();
+        let wake = self.context.clone();
+        thread::spawn(move || {
+            // If another viewer came or the stream ended, nobody receives this.
+            let _ = sender.send(setup::owner(address));
+            wake.request_repaint();
+        });
+        self.viewer = None; // Never the previous viewer's name.
+        self.asked = Some(asked);
+    }
+
     /// Reads what happened since the last call. Returns a result once the stream ended.
     pub fn update(&mut self) -> Option<Result<(), String>> {
         if let Some(prepared) = &self.prepared {
@@ -187,24 +207,34 @@ impl Stream {
             }
         }
         let sharing = self.code.is_some();
-        let process = self.process.as_mut()?;
-        for line in process.lines() {
+        for line in self.process.as_mut()?.lines() {
+            if let Some(address) = viewer_address(&line) {
+                self.ask_who(address);
+            }
             self.stage = if sharing {
                 self.stage.after_host(&line)
             } else {
                 self.stage.after_viewer(&line, &mut self.received)
             };
         }
+        if let Some(answer) = self.asked.as_ref().and_then(|asked| asked.try_recv().ok()) {
+            self.viewer = answer;
+            self.asked = None;
+        }
         if self.stage == Stage::Paused {
             self.screen.clear(); // So the old picture does not flash up when the video returns.
         }
-        let Some(result) = process.result() else {
+        let Some(result) = self.process.as_mut()?.result() else {
             // Its output can close just before it ends, and nothing announces the end itself.
             self.context.request_repaint_after(Duration::from_millis(250));
             return None;
         };
         Some(result.map_err(|message| explain(&message)))
     }
+}
+
+fn viewer_address(line: &str) -> Option<Ipv4Addr> {
+    line.strip_prefix("Viewer: ")?.parse().ok()
 }
 
 fn start(
@@ -260,6 +290,15 @@ mod tests {
             stage = stage.after_host(line);
             assert_eq!(stage, expected, "{line}");
         }
+    }
+
+    #[test]
+    fn finds_the_viewers_address() {
+        assert_eq!(
+            viewer_address("Viewer: 100.64.0.7"),
+            Some(Ipv4Addr::new(100, 64, 0, 7))
+        );
+        assert_eq!(viewer_address("Viewer connected."), None);
     }
 
     #[test]
