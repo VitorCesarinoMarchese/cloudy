@@ -1,4 +1,5 @@
 #include "capture/capture.hpp"
+#include "capture/pointer.hpp"
 #include "common/runtime.hpp"
 #include <d3d11.h>
 #include <dxgi1_2.h>
@@ -18,7 +19,8 @@ void check(HRESULT result, const char *operation) {
         fail(operation, result);
 }
 // Desktop Duplication of the primary monitor. Each picture is copied once, from the
-// GPU to a texture that the CPU can read, which stays mapped while it is lent out.
+// GPU to a texture that the CPU can read, which stays mapped while it is lent out. Windows
+// delivers the mouse pointer apart from the picture, so it is drawn into that texture.
 class DxgiCapture final : public ScreenCapture {
     ComPtr<ID3D11Device> device_;
     ComPtr<ID3D11DeviceContext> context_;
@@ -27,6 +29,10 @@ class DxgiCapture final : public ScreenCapture {
     ComPtr<ID3D11Texture2D> readable_;
     D3D11_TEXTURE2D_DESC readable_description_{};
     bool mapped_ = false;
+    PointerShape pointer_;
+    PointerPainter painter_;
+    POINT pointer_position_{};
+    bool pointer_visible_ = false;
     CaptureStats stats_;
     static ComPtr<IDXGIAdapter1> find_primary(ComPtr<IDXGIOutput1> &output) {
         ComPtr<IDXGIFactory1> factory;
@@ -81,12 +87,39 @@ class DxgiCapture final : public ScreenCapture {
             wanted.Format = description.Format;
             wanted.SampleDesc.Count = 1;
             wanted.Usage = D3D11_USAGE_STAGING;
-            wanted.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+            wanted.CPUAccessFlags = D3D11_CPU_ACCESS_READ | D3D11_CPU_ACCESS_WRITE;
             readable_.Reset();
             check(device_->CreateTexture2D(&wanted, nullptr, &readable_), "CreateTexture2D");
             readable_description_ = wanted;
         }
+        painter_.forget();
         context_->CopyResource(readable_.Get(), &picture);
+    }
+
+    // True if the pointer looks different from before.
+    bool update_pointer(const DXGI_OUTDUPL_FRAME_INFO &info) {
+        if (!info.LastMouseUpdateTime.QuadPart)
+            return false;
+        const bool was_visible = pointer_visible_;
+        pointer_visible_ = info.PointerPosition.Visible;
+        pointer_position_ = info.PointerPosition.Position;
+        if (info.PointerShapeBufferSize) {
+            pointer_.bytes.resize(info.PointerShapeBufferSize);
+            DXGI_OUTDUPL_POINTER_SHAPE_INFO shape{};
+            UINT size = 0;
+            check(duplication_->GetFramePointerShape(info.PointerShapeBufferSize,
+                                                     pointer_.bytes.data(), &size, &shape),
+                  "GetFramePointerShape");
+            const bool mono = shape.Type == DXGI_OUTDUPL_POINTER_SHAPE_TYPE_MONOCHROME;
+            pointer_.kind = mono ? PointerKind::mono
+                            : shape.Type == DXGI_OUTDUPL_POINTER_SHAPE_TYPE_MASKED_COLOR
+                                ? PointerKind::masked
+                                : PointerKind::blended;
+            pointer_.width = shape.Width;
+            pointer_.height = mono ? shape.Height / 2 : shape.Height;
+            pointer_.stride = shape.Pitch;
+        }
+        return was_visible || pointer_visible_;
     }
 
   public:
@@ -141,26 +174,32 @@ class DxgiCapture final : public ScreenCapture {
             };
             {
                 const Acquired acquired{duplication_.Get()};
-                if (!info.LastPresentTime.QuadPart) { // Only the mouse pointer changed.
+                const bool pointer_changed = update_pointer(info);
+                if (info.LastPresentTime.QuadPart) {
+                    ComPtr<ID3D11Texture2D> picture;
+                    check(resource.As(&picture), "ID3D11Texture2D");
+                    copy(*picture.Get());
+                } else if (!readable_ || !pointer_changed) {
                     if (!remaining.count())
                         return {};
                     continue;
                 }
-                ComPtr<ID3D11Texture2D> picture;
-                check(resource.As(&picture), "ID3D11Texture2D");
-                copy(*picture.Get());
             }
             const auto timestamp = now_us();
             if (info.AccumulatedFrames > 1)
                 stats_.superseded += info.AccumulatedFrames - 1;
             D3D11_MAPPED_SUBRESOURCE view{};
-            check(context_->Map(readable_.Get(), 0, D3D11_MAP_READ, 0, &view), "Map");
+            check(context_->Map(readable_.Get(), 0, D3D11_MAP_READ_WRITE, 0, &view), "Map");
             mapped_ = true;
             const auto width = readable_description_.Width, height = readable_description_.Height;
-            const PackedPixels pixels{
-                std::span(static_cast<const std::byte *>(view.pData),
-                          std::size_t(view.RowPitch) * (height - 1) + std::size_t(width) * 4),
-                width, height, view.RowPitch, PixelOrder::bgrx};
+            const std::span bytes(static_cast<std::byte *>(view.pData),
+                                  std::size_t(view.RowPitch) * (height - 1) +
+                                      std::size_t(width) * 4);
+            painter_.erase(bytes, view.RowPitch);
+            if (pointer_visible_)
+                painter_.draw(bytes, width, height, view.RowPitch, pointer_, pointer_position_.x,
+                              pointer_position_.y);
+            const PackedPixels pixels{bytes, width, height, view.RowPitch, PixelOrder::bgrx};
             ++stats_.received;
             return CapturedFrame{pixels, timestamp};
         }
