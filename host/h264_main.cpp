@@ -2,7 +2,7 @@
 #include "codec/h264.hpp"
 #include "codec/options.hpp"
 #include "common/runtime.hpp"
-#include "transport/adaptive_sender.hpp"
+#include "transport/audience.hpp"
 #include "transport/send_frame.hpp"
 #include <iostream>
 #include <thread>
@@ -20,11 +20,8 @@ int h264_synthetic_main(int argc, char **argv, const cloudy::NetworkOptions &net
     const auto frames = number(argv[4], 1, 1000000000), fps = number(argv[5], 1, 60);
     const auto [width, height] = options.size;
     const bool inter = options.coding == FrameCoding::inter;
-    SessionSocket socket(network.local(destination, SessionRole::sender), SessionRole::sender, network);
-    if (network.viewer_connects)
-        std::cout << "Waiting for a viewer.\n" << std::flush;
-    socket.connect(destination);
-    AdaptiveSender feedback(socket, destination, options.bitrate, inter);
+    Audience audience(destination, network, options.bitrate, inter);
+    audience.start();
     H264Encoder encoder(width, height, fps, options.backend, options.bitrate, options.coding);
     std::cout << "Encoder: " << encoder.name() << '\n' << std::flush;
     std::vector<std::byte> rgb(std::size_t(width) * height * 3), encoded(h264_capacity);
@@ -32,34 +29,31 @@ int h264_synthetic_main(int argc, char **argv, const cloudy::NetworkOptions &net
     auto deadline = Clock::now();
     std::uint64_t packets = 0, encode_us = 0, bytes = 0, keys = 0;
     for (std::uint64_t id = 1; id <= frames; ++id) {
-        feedback.wait_until(deadline);
+        audience.wait_until(deadline);
         const auto started = Clock::now();
         if (options.bitrate)
-            encoder.set_bitrate(feedback.bitrate());
+            encoder.set_bitrate(audience.bitrate());
         std::fill(rgb.begin(), rgb.end(), std::byte(90 + (id - 1) % 80));
         if (id > 1)
             for (std::size_t i = 0; i < rgb.size(); ++i)
                 rgb[i] = std::byte((i * 13 + i / (width * 3) * 17 + id * 7) & 255);
         const auto timestamp = now_us();
-        const bool key = !inter || id == 1 || feedback.key_wanted();
+        const bool key = !inter || id == 1 || audience.key_wanted();
         const auto size = encoder.encode(rgb, encoded, key);
         encode_us += now_us() - timestamp;
         if (key) {
-            feedback.key_sent(id);
+            audience.key_sent(id);
             ++keys;
         }
         bytes += size;
-        feedback.remember(std::span(encoded).first(size), id, timestamp);
-        packets += send_frame(socket, destination, std::span(encoded).first(size), id, timestamp,
-                              feedback.pacing(size, period, deadline, started));
+        audience.remember(std::span(encoded).first(size), id, timestamp);
+        packets += send_frame(audience, destination, std::span(encoded).first(size), id, timestamp,
+                              audience.pacing(size, period, deadline, started));
         deadline = std::max(deadline + period, Clock::now());
     }
     std::cout << "Encoded: " << frames << " Packets: " << packets << " Bytes: " << bytes
               << " Encode mean us: " << encode_us / frames << " Keyframes: " << keys
-              << " Resent: " << feedback.resent() << '\n';
-    if (socket.secured())
-        std::cout << "Sessions: " << socket.generation()
-                  << " Security rejected: " << socket.rejected() << " Unsent: " << socket.unsent()
-                  << '\n';
+              << " Resent: " << audience.resent() << '\n';
+    audience.print_sessions();
     return 0;
 }

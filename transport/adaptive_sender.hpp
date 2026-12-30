@@ -7,7 +7,6 @@
 #include <iomanip>
 #include <iostream>
 #include <random>
-#include <thread>
 namespace cloudy {
 class AdaptiveSender {
     SessionSocket &socket_;
@@ -17,22 +16,13 @@ class AdaptiveSender {
     SentFrames sent_;
     std::uint64_t generation_;
     std::uint64_t key_frame_ = 0, key_sent_us_ = 0;
-    bool listen_, key_wanted_ = false;
+    bool listen_, key_wanted_;
     void synchronize() {
         if (socket_.generation() != generation_) {
             generation_ = socket_.generation();
             key_wanted_ = true; // A new receiver has no reference picture.
-            name_viewer();
             if (control_)
                 control_.emplace(control_->bitrate(), session(), now_us());
-        }
-    }
-    void name_viewer() const {
-        if (const auto peer = socket_.peer()) {
-            const auto &a = peer->address;
-            std::cout << "Viewer: " << int(a[0]) << '.' << int(a[1]) << '.' << int(a[2]) << '.'
-                      << int(a[3]) << '\n'
-                      << std::flush;
         }
     }
     static std::uint64_t session() {
@@ -59,10 +49,9 @@ class AdaptiveSender {
     AdaptiveSender(SessionSocket &socket, Endpoint destination, std::uint32_t bitrate,
                    bool dependent_frames = false)
         : socket_(socket), destination_(destination), generation_(socket.generation()),
-          listen_(dependent_frames) {
+          listen_(dependent_frames), key_wanted_(dependent_frames) {
         if (bitrate)
             control_.emplace(bitrate, session(), now_us());
-        name_viewer();
     }
     std::uint32_t bitrate() const {
         return control_ ? control_->bitrate() : 0;
@@ -107,74 +96,73 @@ class AdaptiveSender {
                                              : std::min(needed, fitting),
                              bytes);
     }
-    void wait_until(Clock::time_point deadline) {
-        if (!control_ && !socket_.secured() && !listen_) {
-            std::this_thread::sleep_until(deadline);
-            return;
-        }
-        do {
-            socket_.service();
-            synchronize();
-            if (control_ || listen_) {
-                speed_.tick(now_us());
-                if (control_) {
-                    auto now = now_us();
-                    const auto before = control_->bitrate();
-                    control_->tick(now);
-                    if (before != control_->bitrate())
-                        report();
-                    if (auto probe = control_->probe(now))
-                        socket_.send(destination_, encode_probe(*probe));
+    // Nothing to send in time and nobody to listen to.
+    bool one_way() const {
+        return !control_ && !socket_.secured() && !listen_;
+    }
+    // False once no report came for a second. Without reports, nobody knows.
+    bool answering() const {
+        return !control_ || control_->feedback_age(now_us()) < 1000000;
+    }
+    // Answers what arrived, and sends what is due.
+    void poll() {
+        socket_.service();
+        synchronize();
+        if (control_ || listen_) {
+            speed_.tick(now_us());
+            if (control_) {
+                auto now = now_us();
+                const auto before = control_->bitrate();
+                control_->tick(now);
+                if (before != control_->bitrate())
+                    report();
+                if (auto probe = control_->probe(now))
+                    socket_.send(destination_, encode_probe(*probe));
+            }
+            // A flooded control socket cannot indefinitely delay the next video frame.
+            for (unsigned i = 0; i < 32; ++i) {
+                std::array<std::byte, datagram_size> wire{};
+                const auto received = socket_.receive(wire, 0);
+                synchronize();
+                if (received.status == ReceiveStatus::timeout)
+                    break;
+                if (received.status != ReceiveStatus::packet || received.peer != destination_) {
+                    reject();
+                    continue;
                 }
-                // A flooded control socket cannot indefinitely delay the next video frame.
-                for (unsigned i = 0; i < 32; ++i) {
-                    std::array<std::byte, datagram_size> wire{};
-                    const auto received = socket_.receive(wire, 0);
-                    synchronize();
-                    if (received.status == ReceiveStatus::timeout)
-                        break;
-                    if (received.status != ReceiveStatus::packet || received.peer != destination_) {
-                        reject();
+                if (const auto newest =
+                        decode_keyframe_request(std::span(wire).first(received.size));
+                    newest) {
+                    if (!listen_) // Every frame is already a keyframe.
                         continue;
-                    }
-                    if (const auto newest =
-                            decode_keyframe_request(std::span(wire).first(received.size));
-                        newest) {
-                        if (!listen_) // Every frame is already a keyframe.
-                            continue;
-                        // Ignore it while a newer keyframe may still be in flight.
-                        if (*newest >= key_frame_ || now_us() - key_sent_us_ >= 250000) {
-                            key_wanted_ = true;
-                            speed_.lost(now_us());
-                        }
-                        continue;
-                    }
-                    if (const auto lost =
-                            decode_resend_request(std::span(wire).first(received.size));
-                        !lost.empty()) {
-                        sent_.answer(socket_, destination_, lost);
+                    // Ignore it while a newer keyframe may still be in flight.
+                    if (*newest >= key_frame_ || now_us() - key_sent_us_ >= 250000) {
+                        key_wanted_ = true;
                         speed_.lost(now_us());
-                        continue;
                     }
-                    if (!control_)
-                        continue;
-                    const auto feedback = decode_feedback(std::span(wire).first(received.size));
-                    if (!feedback) {
-                        reject();
-                        continue;
-                    }
-                    if (control_->accept(*feedback, now_us())) {
-                        if (control_->packet_loss > 0 || control_->frame_loss > 0)
-                            speed_.lost(now_us());
-                        report();
-                    }
+                    continue;
+                }
+                if (const auto lost =
+                        decode_resend_request(std::span(wire).first(received.size));
+                    !lost.empty()) {
+                    sent_.answer(socket_, destination_, lost);
+                    speed_.lost(now_us());
+                    continue;
+                }
+                if (!control_)
+                    continue;
+                const auto feedback = decode_feedback(std::span(wire).first(received.size));
+                if (!feedback) {
+                    reject();
+                    continue;
+                }
+                if (control_->accept(*feedback, now_us())) {
+                    if (control_->packet_loss > 0 || control_->frame_loss > 0)
+                        speed_.lost(now_us());
+                    report();
                 }
             }
-            if (Clock::now() >= deadline)
-                break;
-            std::this_thread::sleep_until(
-                std::min(deadline, Clock::now() + std::chrono::milliseconds(5)));
-        } while (true);
+        }
     }
 };
 } // namespace cloudy

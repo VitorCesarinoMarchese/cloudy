@@ -27,9 +27,13 @@ The code stays the same between runs, and the viewer's app remembers the last on
 sharer stops and starts again, the video continues by itself. **Make a new code** replaces
 the code, and the old one stops working for everyone.
 
-While a friend watches, the sharer sees their name and their PC's name, as Tailscale knows
-them. The app asks the Tailscale on its own PC, and keeps the answer only while it is on screen.
-One friend can watch at a time. There is no sound.
+Up to eight friends can watch at once. The sharer sees a list of them, with each person's and
+PC's name as Tailscale knows them. **Rename** gives one a nickname, which only the sharer sees. It
+belongs to that PC and is kept in `nicknames.json` in the app's settings folder. About three
+seconds after someone leaves, the list says so.
+
+Everyone gets the same video, so one slow connection lowers the quality for all. Each viewer
+also needs their own share of the sharer's upload, up to 8 Mbps. There is no sound.
 
 ## Build it
 
@@ -92,8 +96,10 @@ code, watching, resizing the video, stopping on either side, resuming, making a 
 all behaved as described above. Resizing and full screen were also tested with the keyboard in a
 nested Hyprland session. So did a damaged code, which is refused with a message.
 
-The viewer's name was tested on that laptop too, over its own Tailscale address. It has not been
-seen yet with a friend from another Tailscale account.
+The list was tested on that laptop too, with two viewers over its own Tailscale address, and
+nicknames with a real mouse and keyboard. `cloudy-host` also served a second PC over Tailscale at the
+same time, with synthetic video. The list has not been tried yet with a friend from another
+Tailscale account.
 
 Two PCs were also tested: one shared its real screen, with a game running, and the other watched
 over Tailscale on Wi-Fi.

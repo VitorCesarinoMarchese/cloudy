@@ -5,6 +5,7 @@ use crate::{
 };
 use serde_json::Value;
 use std::{
+    collections::BTreeMap,
     fs,
     io::{ErrorKind, Write},
     net::Ipv4Addr,
@@ -16,6 +17,7 @@ pub const PORT: u16 = 47100;
 const SHARE_KEY: &str = "share.key";
 const FRIEND_KEY: &str = "friend.key";
 const FRIEND_ADDRESS: &str = "friend.txt";
+const NICKNAMES: &str = "nicknames.json";
 
 pub struct Share {
     pub invite: Invite,
@@ -73,25 +75,54 @@ pub fn address() -> Result<Ipv4Addr, String> {
         .ok_or_else(|| "Tailscale is off. Open it, sign in, and try again.".into())
 }
 
-/// Who has this address on Tailscale: the person and their PC.
-pub fn owner(address: Ipv4Addr) -> Option<String> {
+/// A friend's PC on Tailscale.
+pub struct Person {
+    /// Tailscale's lasting name for the PC. Addresses can move to another one.
+    pub id: String,
+    pub name: String,
+}
+
+/// Who has this address on Tailscale.
+pub fn owner(address: Ipv4Addr) -> Option<Person> {
     let output = tailscale(&["whois", "--json", &address.to_string()]).ok()?;
     parse_owner(&output.stdout)
 }
 
-fn parse_owner(json: &[u8]) -> Option<String> {
+/// One line without odd characters. Other people choose some names.
+pub fn clean(text: &str) -> String {
+    let text: String = text.chars().filter(|letter| !letter.is_control()).collect();
+    text.trim().into()
+}
+
+fn parse_owner(json: &[u8]) -> Option<Person> {
     let answer: Value = serde_json::from_slice(json).ok()?;
-    // Other people chose these names.
-    let name = |path| {
-        let text = answer.pointer(path)?.as_str()?;
-        let text: String = text.chars().filter(|letter| !letter.is_control()).collect();
-        Some(text.trim().to_owned()).filter(|text| !text.is_empty())
+    let text = |path| Some(clean(answer.pointer(path)?.as_str()?)).filter(|text| !text.is_empty());
+    let person = text("/UserProfile/DisplayName").or_else(|| text("/UserProfile/LoginName"));
+    let name = match (person, text("/Node/ComputedName")) {
+        (Some(person), Some(pc)) => format!("{person} on {pc}"),
+        (person, pc) => person.or(pc)?,
     };
-    let person = name("/UserProfile/DisplayName").or_else(|| name("/UserProfile/LoginName"));
-    match (person, name("/Node/ComputedName")) {
-        (Some(person), Some(pc)) => Some(format!("{person} on {pc}")),
-        (person, pc) => person.or(pc),
-    }
+    let id = text("/Node/StableID")?;
+    Some(Person { id, name })
+}
+
+/// What the user calls the PCs of friends.
+pub fn nicknames() -> BTreeMap<String, String> {
+    let read = || fs::read(folder().ok()?.join(NICKNAMES)).ok();
+    read()
+        .and_then(|json| serde_json::from_slice(&json).ok())
+        .unwrap_or_default()
+}
+
+pub fn save_nicknames(names: &BTreeMap<String, String>) -> Result<(), String> {
+    let failed = |error: std::io::Error| format!("Can't save the name: {error}");
+    let path = folder()?.join(NICKNAMES);
+    let json = serde_json::to_vec_pretty(names).map_err(|error| failed(error.into()))?;
+    // A full disk or a crash must not cost the other names.
+    let new = path.with_extension("new");
+    fs::write(&new, json)
+        .and_then(|()| fs::rename(&new, &path))
+        .map_err(failed)
 }
 
 // cloudy-keygen makes a file that only this user can read, on Linux and on Windows.
@@ -181,12 +212,24 @@ mod tests {
 
     #[test]
     fn names_a_viewer() {
-        let answer = br#"{"Node": {"ComputedName": "den-pc"}, "UserProfile": {"DisplayName": "Ana\n Lima"}}"#;
-        assert_eq!(parse_owner(answer).unwrap(), "Ana Lima on den-pc");
-        let answer = br#"{"Node": {"ComputedName": "den-pc"}, "UserProfile": {"DisplayName": ""}}"#;
-        assert_eq!(parse_owner(answer).unwrap(), "den-pc");
+        let parse = |json: &str| parse_owner(json.as_bytes()).map(|person| (person.id, person.name));
+        let known = |name: &str| Some(("n1".to_owned(), name.to_owned()));
+        assert_eq!(
+            parse(
+                r#"{"Node": {"StableID": "n1", "ComputedName": "den-pc"},
+                    "UserProfile": {"DisplayName": "Ana\n Lima"}}"#
+            ),
+            known("Ana Lima on den-pc")
+        );
+        assert_eq!(
+            parse(
+                r#"{"Node": {"StableID": "n1", "ComputedName": "den-pc"},
+                    "UserProfile": {"DisplayName": ""}}"#
+            ),
+            known("den-pc")
+        );
         for unknown in ["", "peer not found", "127.0.0.1", "{}"] {
-            assert_eq!(parse_owner(unknown.as_bytes()), None, "{unknown}");
+            assert_eq!(parse(unknown), None, "{unknown}");
         }
     }
 

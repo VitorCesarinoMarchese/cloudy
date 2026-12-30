@@ -8,7 +8,7 @@
 #include "media/stream_size.hpp"
 #include "platform/udp.hpp"
 #include "protocol/packet.hpp"
-#include "transport/adaptive_sender.hpp"
+#include "transport/audience.hpp"
 #include "transport/send_frame.hpp"
 #include <algorithm>
 #include <array>
@@ -29,9 +29,7 @@ int capture_main(int argc, char **argv, const cloudy::NetworkOptions &network) {
     const auto destination =
         Endpoint::parse(argv[2], static_cast<std::uint16_t>(number(argv[3], 1, 65535)));
     const auto seconds = number(argv[4], 1, 86400), fps = number(argv[5], 1, h264 ? 60 : 30);
-    SessionSocket socket(network.local(destination, SessionRole::sender), SessionRole::sender, network);
-    if (!network.viewer_connects)
-        socket.connect(destination);
+    Audience audience(destination, network, options.bitrate, inter);
     std::vector<std::byte> frame(h264 ? 0 : raw_header_size + preview_capacity);
     std::vector<std::byte> compressed(h264 ? h264_capacity : 0);
     std::unique_ptr<H264Encoder> encoder;
@@ -43,12 +41,7 @@ int capture_main(int argc, char **argv, const cloudy::NetworkOptions &network) {
     const auto modifiers = importable_modifiers(options.backend);
     std::cout << "Select a screen in the desktop portal.\n" << std::flush;
     auto capture = open_screen_capture(fps, modifiers);
-    if (network.viewer_connects) { // The viewer may come much later. Pick the screen now.
-        std::cout << "Waiting for a viewer.\n" << std::flush;
-        socket.connect(destination);
-        std::cout << "Viewer connected.\n" << std::flush;
-    }
-    AdaptiveSender feedback(socket, destination, options.bitrate, inter);
+    audience.start(); // Viewers may come much later than the choice of a screen.
     const auto started = Clock::now(), until = started + std::chrono::seconds(seconds);
     const auto period = std::chrono::nanoseconds(1000000000 / fps);
     FrameClock clock(period, started);
@@ -58,10 +51,10 @@ int capture_main(int argc, char **argv, const cloudy::NetworkOptions &network) {
     auto frame_started = started;
     auto transmit = [&](std::span<const std::byte> data, std::uint64_t timestamp) {
         if (h264)
-            feedback.remember(data, id, timestamp);
+            audience.remember(data, id, timestamp);
         packets +=
-            send_frame(socket, destination, data, id, timestamp,
-                       h264 ? feedback.pacing(data.size(), period, clock.due(), frame_started)
+            send_frame(audience, destination, data, id, timestamp,
+                       h264 ? audience.pacing(data.size(), period, clock.due(), frame_started)
                             : std::chrono::nanoseconds{});
         encoded_bytes += data.size();
         last_sent = Clock::now();
@@ -69,8 +62,8 @@ int capture_main(int argc, char **argv, const cloudy::NetworkOptions &network) {
     // Encodes with a keyframe when one is due. repeat resends the last picture.
     auto compress = [&](const CapturedFrame *source) {
         if (options.bitrate)
-            encoder->set_bitrate(feedback.bitrate());
-        const bool key = !inter || feedback.key_wanted();
+            encoder->set_bitrate(audience.bitrate());
+        const bool key = !inter || audience.key_wanted();
         const auto before = now_us();
         const auto size =
             source
@@ -81,13 +74,13 @@ int capture_main(int argc, char **argv, const cloudy::NetworkOptions &network) {
         encode_us += now_us() - before;
         ++id;
         if (key || !is_dependent_frame(std::span(compressed).first(size))) {
-            feedback.key_sent(id);
+            audience.key_sent(id);
             ++keys;
         }
         return std::span<const std::byte>(compressed).first(size);
     };
     while (Clock::now() < until) {
-        feedback.wait_until(std::min(clock.due(), until));
+        audience.wait_until(std::min(clock.due(), until));
         if (Clock::now() >= until)
             break;
         // A still screen produces no frames. Wake often enough to answer keyframe requests.
@@ -115,13 +108,13 @@ int capture_main(int argc, char **argv, const cloudy::NetworkOptions &network) {
                           << '\n'
                           << std::flush;
             if (h264) {
-                fitted = stream_size.fit(fitted, feedback.bitrate());
+                fitted = stream_size.fit(fitted, audience.bitrate());
                 const bool on_gpu = std::holds_alternative<DmaBufPixels>(captured->pixels);
                 if (!encoder || encoder_size != fitted || encoder_on_gpu != on_gpu) {
                     // NVIDIA's driver 620.85.02 crashes if a new encoder opens before this closes.
                     encoder.reset();
                     encoder = std::make_unique<H264Encoder>(fitted.width, fitted.height, fps,
-                                                            options.backend, feedback.bitrate(),
+                                                            options.backend, audience.bitrate(),
                                                             options.coding, on_gpu);
                     encoder_size = fitted;
                     encoder_on_gpu = on_gpu;
@@ -148,7 +141,7 @@ int capture_main(int argc, char **argv, const cloudy::NetworkOptions &network) {
             ++timeouts;
             // Reveals a lost last frame and lets a still picture sharpen.
             if (inter && encoder &&
-                (feedback.key_wanted() ||
+                (audience.key_wanted() ||
                  Clock::now() - last_sent >= std::chrono::milliseconds(500))) {
                 transmit(compress(nullptr), now_us());
                 ++repeats;
@@ -162,10 +155,7 @@ int capture_main(int argc, char **argv, const cloudy::NetworkOptions &network) {
               << " Encode mean us: " << (frames ? encode_us / (frames + repeats) : 0)
               << " Capture age mean us: " << (aged ? age_us / aged : 0) << " max us: " << age_max_us
               << " Repeated: " << repeats << " Keyframes: " << keys
-              << " Resent: " << feedback.resent() << '\n';
-    if (socket.secured())
-        std::cout << "Sessions: " << socket.generation()
-                  << " Security rejected: " << socket.rejected() << " Unsent: " << socket.unsent()
-                  << '\n';
+              << " Resent: " << audience.resent() << '\n';
+    audience.print_sessions();
     return frames ? 0 : 1;
 }
