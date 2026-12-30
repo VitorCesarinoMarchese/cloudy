@@ -1,6 +1,7 @@
 //! One stream, from the first click until it stops, and what to say about it meanwhile.
 use crate::{
     engine::{Process, value},
+    friends::{self, Friend},
     invite::Invite,
     setup::{self, Share},
     video::Screen,
@@ -128,19 +129,22 @@ impl Stream {
         }
     }
 
-    pub fn watch(context: &egui::Context, invite: &Invite) -> Result<Self, String> {
-        let key_file = setup::remember(invite)?;
+    pub fn watch(context: &egui::Context, friend: &Friend, name: &str) -> Result<Self, String> {
+        let key_file = friends::key_file(friend)?;
         let screen = Screen::default();
         let mut arguments: Vec<String> = [
             "--pipe-h264",
-            &invite.host.to_string(),
-            &invite.port.to_string(),
+            &friend.host.to_string(),
+            &friend.port.to_string(),
             SECONDS,
             "--connect",
         ]
         .map(String::from)
         .into();
         arguments.extend(["--key-file".into(), key_file.display().to_string()]);
+        if let Some(name_file) = setup::save_own_name(name)? {
+            arguments.extend(["--name-file".into(), name_file.display().to_string()]);
+        }
         Ok(Self {
             stage: Stage::Connecting,
             code: None,

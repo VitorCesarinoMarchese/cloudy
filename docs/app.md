@@ -19,17 +19,22 @@ Both people need [Tailscale](https://tailscale.com/download), signed in.
 2. Click **Share my screen** and choose a screen.
 3. Click **Copy code** and send it to your friend privately.
 
-**To watch:** click **Watch a friend**, paste the code, and click **Watch**. The video plays
+**To watch:** click **Watch a friend**, paste the code, and click **Add & watch**. The friend is
+saved, so next time click **Watch** next to their name. **Edit** renames or removes them. **Your
+name** is what they see while you watch. The video plays
 in the same window, which takes the video's shape and keeps it when you resize it. Move the
 mouse over it, or press Tab, for the **Full screen** and **Stop** buttons. F or a double click also switches full screen, and Escape leaves it.
 
-The code stays the same between runs, and the viewer's app remembers the last one. If the
+The code stays the same between runs. If the
 sharer stops and starts again, the video continues by itself. **Make a new code** replaces
 the code, and the old one stops working for everyone.
 
 Up to eight friends can watch at once. The sharer sees a list of them, with each person's and
-PC's name as Tailscale knows them. **Rename** gives one a nickname, which only the sharer sees. It
-belongs to that PC and is kept in `nicknames.json` in the app's settings folder. About three
+PC's name as Tailscale knows them. If a viewer chose a name, it replaces the person's, but the PC's
+name stays, because anyone can choose any name. **Rename** gives one a nickname, which only the sharer sees. It
+belongs to that PC, also in the list of friends to watch, and is kept in `nicknames.json` in the app's
+settings folder. Saved friends are in `friends.json`, and each one's key is in its own file that only
+you can read. About three
 seconds after someone leaves, the list says so.
 
 Everyone gets the same video, so one slow connection lowers the quality for all. Each viewer
@@ -97,7 +102,7 @@ all behaved as described above. Resizing and full screen were also tested with t
 nested Hyprland session. So did a damaged code, which is refused with a message.
 
 The list was tested on that laptop too, with two viewers over its own Tailscale address, and
-nicknames with a real mouse and keyboard. `cloudy-host` also served a second PC over Tailscale at the
+nicknames, chosen names and saved friends with a real mouse and keyboard. `cloudy-host` also served a second PC over Tailscale at the
 same time, with synthetic video. The list has not been tried yet with a friend from another
 Tailscale account.
 

@@ -3,9 +3,9 @@ use crate::{
     engine::{best_codec, program, quiet},
     invite::Invite,
 };
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::Value;
 use std::{
-    collections::BTreeMap,
     fs,
     io::{ErrorKind, Write},
     net::Ipv4Addr,
@@ -13,11 +13,13 @@ use std::{
     process::{Output, Stdio},
 };
 
+/// So that a name fits in the 128 bytes that cloudy-client sends, in any alphabet.
+pub const NAME_LETTERS: usize = 32;
 pub const PORT: u16 = 47100;
 const SHARE_KEY: &str = "share.key";
 const FRIEND_KEY: &str = "friend.key";
 const FRIEND_ADDRESS: &str = "friend.txt";
-const NICKNAMES: &str = "nicknames.json";
+const OWN_NAME: &str = "name.txt";
 
 pub struct Share {
     pub invite: Invite,
@@ -76,10 +78,12 @@ pub fn address() -> Result<Ipv4Addr, String> {
 }
 
 /// A friend's PC on Tailscale.
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub struct Person {
     /// Tailscale's lasting name for the PC. Addresses can move to another one.
     pub id: String,
     pub name: String,
+    pub pc: Option<String>,
 }
 
 /// Who has this address on Tailscale.
@@ -88,41 +92,68 @@ pub fn owner(address: Ipv4Addr) -> Option<Person> {
     parse_owner(&output.stdout)
 }
 
-/// One line without odd characters. Other people choose some names.
+/// One short line without invisible characters, which could disguise a name. Other people choose
+/// some of the names.
 pub fn clean(text: &str) -> String {
-    let text: String = text.chars().filter(|letter| !letter.is_control()).collect();
-    text.trim().into()
+    let odd = |letter: char| {
+        letter.is_control()
+            || matches!(letter, '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}')
+    };
+    let text: String = text.chars().filter(|&letter| !odd(letter)).collect();
+    text.trim().chars().take(NAME_LETTERS).collect()
 }
 
 fn parse_owner(json: &[u8]) -> Option<Person> {
     let answer: Value = serde_json::from_slice(json).ok()?;
     let text = |path| Some(clean(answer.pointer(path)?.as_str()?)).filter(|text| !text.is_empty());
     let person = text("/UserProfile/DisplayName").or_else(|| text("/UserProfile/LoginName"));
-    let name = match (person, text("/Node/ComputedName")) {
+    let pc = text("/Node/ComputedName");
+    let name = match (person, &pc) {
         (Some(person), Some(pc)) => format!("{person} on {pc}"),
-        (person, pc) => person.or(pc)?,
+        (person, pc) => person.or(pc.clone())?,
     };
     let id = text("/Node/StableID")?;
-    Some(Person { id, name })
+    Some(Person { id, name, pc })
 }
 
-/// What the user calls the PCs of friends.
-pub fn nicknames() -> BTreeMap<String, String> {
-    let read = || fs::read(folder().ok()?.join(NICKNAMES)).ok();
-    read()
-        .and_then(|json| serde_json::from_slice(&json).ok())
-        .unwrap_or_default()
+/// A file in the settings folder.
+pub fn file(name: &str) -> Result<PathBuf, String> {
+    Ok(folder()?.join(name))
 }
 
-pub fn save_nicknames(names: &BTreeMap<String, String>) -> Result<(), String> {
-    let failed = |error: std::io::Error| format!("Can't save the name: {error}");
-    let path = folder()?.join(NICKNAMES);
-    let json = serde_json::to_vec_pretty(names).map_err(|error| failed(error.into()))?;
-    // A full disk or a crash must not cost the other names.
+pub fn load<T: DeserializeOwned>(name: &str) -> Option<T> {
+    serde_json::from_slice(&fs::read(file(name).ok()?).ok()?).ok()
+}
+
+pub fn save(name: &str, value: &impl Serialize) -> Result<(), String> {
+    let json = serde_json::to_vec_pretty(value).map_err(|error| format!("Can't save {name}: {error}"))?;
+    replace(name, &json)
+}
+
+/// A full disk or a crash in the middle must not cost the old contents.
+fn replace(name: &str, contents: &[u8]) -> Result<(), String> {
+    let path = file(name)?;
     let new = path.with_extension("new");
-    fs::write(&new, json)
+    fs::write(&new, contents)
         .and_then(|()| fs::rename(&new, &path))
-        .map_err(failed)
+        .map_err(|error| format!("Can't save {name}: {error}"))
+}
+
+/// What this user wants to be called.
+pub fn own_name() -> String {
+    let read = || fs::read_to_string(file(OWN_NAME).ok()?).ok();
+    read().map(|name| clean(&name)).unwrap_or_default()
+}
+
+/// Saves it, and returns the file for cloudy-client unless the name is empty.
+pub fn save_own_name(name: &str) -> Result<Option<PathBuf>, String> {
+    let name = clean(name);
+    replace(OWN_NAME, format!("{name}\n").as_bytes())?;
+    Ok(if name.is_empty() {
+        None
+    } else {
+        Some(file(OWN_NAME)?)
+    })
 }
 
 // cloudy-keygen makes a file that only this user can read, on Linux and on Windows.
@@ -172,38 +203,43 @@ pub fn share(fresh: bool) -> Result<Share, String> {
     })
 }
 
-/// Saves a friend's code for next time and returns the key file for the viewer.
-pub fn remember(invite: &Invite) -> Result<PathBuf, String> {
-    let folder = folder()?;
-    let path = folder.join(FRIEND_KEY);
-    if read_key(&path) != Some(invite.key) {
-        new_key(&path)?;
-        // Writing into the existing file keeps its permissions.
-        fs::OpenOptions::new()
-            .write(true)
-            .truncate(true)
-            .open(&path)
-            .and_then(|mut file| file.write_all(&invite.key))
-            .map_err(|error| format!("Can't save the code: {error}"))?;
+/// Saves a friend's key where only this user can read it.
+pub fn save_key(name: &str, key: &[u8; 32]) -> Result<(), String> {
+    let path = file(name)?;
+    if read_key(&path) == Some(*key) {
+        return Ok(());
     }
-    fs::write(
-        folder.join(FRIEND_ADDRESS),
-        format!("{} {}\n", invite.host, invite.port),
-    )
-    .map_err(|error| format!("Can't save the code: {error}"))?;
-    Ok(path)
+    new_key(&path)?;
+    // Writing into the existing file keeps its permissions.
+    fs::OpenOptions::new()
+        .write(true)
+        .truncate(true)
+        .open(&path)
+        .and_then(|mut file| file.write_all(key))
+        .map_err(|error| format!("Can't save the code: {error}"))
 }
 
-/// The friend's code from last time.
+pub fn forget_key(name: &str) -> Result<(), String> {
+    fs::remove_file(file(name)?).map_err(|error| format!("Can't delete the code: {error}"))
+}
+
+/// The one friend that older versions remembered.
 pub fn remembered() -> Option<Invite> {
-    let folder = folder().ok()?;
-    let address = fs::read_to_string(folder.join(FRIEND_ADDRESS)).ok()?;
-    let (host, port) = address.trim().split_once(' ')?;
+    let (address, key) = (file(FRIEND_ADDRESS).ok()?, file(FRIEND_KEY).ok()?);
+    let text = fs::read_to_string(&address).ok()?;
+    let (host, port) = text.trim().split_once(' ')?;
     Some(Invite {
         host: host.parse().ok()?,
         port: port.parse().ok()?,
-        key: read_key(&folder.join(FRIEND_KEY))?,
+        key: read_key(&key)?,
     })
+}
+
+pub fn forget_remembered() {
+    // If this fails, the friend is only added again next time.
+    for name in [FRIEND_ADDRESS, FRIEND_KEY] {
+        let _ = file(name).map(fs::remove_file);
+    }
 }
 
 #[cfg(test)]

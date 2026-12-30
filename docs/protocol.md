@@ -50,6 +50,20 @@ sender answers with the original datagrams, if it still has them.
 A last index past the end of the frame means all the rest. An older sender ignores the
 message, and the receiver then falls back to a keyframe request.
 
+## Viewer names
+
+A viewer can tell the host what it wants to be called. It repeats this every two seconds,
+because a packet can get lost, and the host keeps the first name of each session.
+
+| Offset | Bytes | Meaning |
+|---|---|---|
+| 0 | 4 | Magic `0x4c414642` |
+| 4 | 2 | Version `1` |
+| 6 | 2 | Type `5` |
+| 8 | 1 to 128 | The name, without control characters |
+
+The name proves nothing. Anyone with the key can send any name.
+
 ## Receiver behavior
 
 The receiver keeps one frame. A greater frame ID replaces an incomplete frame. Lower IDs and packets for completed or expired frames are stale. By default, expiry occurs 100,000 microseconds after the first packet's local receipt and does not extend on duplicates. The client accepts a timeout from 1 through 1,000 ms. The application checks expiry between receives, with a poll timeout of the smaller of 10 ms and the configured frame timeout during silence. Scheduling delays and frame processing can delay expiry beyond the deadline.

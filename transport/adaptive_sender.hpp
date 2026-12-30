@@ -1,5 +1,6 @@
 #pragma once
 #include "common/runtime.hpp"
+#include "protocol/viewer_name.hpp"
 #include "transport/rate_control.hpp"
 #include "transport/send_speed.hpp"
 #include "transport/sent_frames.hpp"
@@ -15,6 +16,7 @@ class AdaptiveSender {
     SendSpeed speed_{now_us()};
     SentFrames sent_;
     std::uint64_t generation_;
+    std::string name_;
     std::uint64_t key_frame_ = 0, key_sent_us_ = 0;
     bool listen_, key_wanted_;
     void synchronize() {
@@ -60,6 +62,10 @@ class AdaptiveSender {
     void remember(std::span<const std::byte> frame, std::uint64_t id, std::uint64_t timestamp) {
         if (listen_) // Without dependent frames, the next frame repairs a loss.
             sent_.add(frame, id, timestamp);
+    }
+    // What the viewer calls itself, once it said so. The first name stays.
+    const std::string &name() const {
+        return name_;
     }
     std::uint64_t resent() const {
         return sent_.resent;
@@ -147,6 +153,12 @@ class AdaptiveSender {
                     !lost.empty()) {
                     sent_.answer(socket_, destination_, lost);
                     speed_.lost(now_us());
+                    continue;
+                }
+                if (auto name = decode_viewer_name(std::span(wire).first(received.size));
+                    !name.empty()) {
+                    if (name_.empty())
+                        name_ = std::move(name);
                     continue;
                 }
                 if (!control_)

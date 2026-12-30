@@ -72,7 +72,7 @@ class SettlingTest(unittest.TestCase):
         rows[7]['delivered_kbps'] = 1000
         with self.assertRaisesRegex(RuntimeError, 'capacity budget'):
             verify_cycles(rows, 1)
-        for drops in ((0, 13, 0), (1, 1, 1)):  # Too many at once, and loss that never stops.
+        for drops in ((0, 33, 0), (1, 1, 1)):  # Too many at once, and loss that never stops.
             rows = self.samples()
             for row, count in zip(rows[6:9], drops):
                 row['drops'] = count
@@ -81,7 +81,7 @@ class SettlingTest(unittest.TestCase):
 
     def test_one_probe_may_overflow_the_queue(self):
         rows = self.samples()
-        rows[7]['drops'], rows[8]['drops'] = 10, 2
+        rows[7]['drops'], rows[8]['drops'] = 28, 4
         verify_cycles(rows, 1)
 
     def test_recovery_counts_from_the_last_cut(self):
