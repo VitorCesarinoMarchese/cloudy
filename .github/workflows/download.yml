@@ -1,0 +1,55 @@
+name: Linux download
+
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: download-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Linux download
+    runs-on: ubuntu-24.04
+    # An old system, because programs run on their build system's glibc or newer.
+    container: debian:bookworm-slim
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install dependencies
+        run: |
+          packaging/linux/install-dependencies.sh
+          curl -sSfL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - name: Build
+        run: packaging/linux/build.sh package
+      - name: Test
+        run: ctest --test-dir package/larp --output-on-failure -j 4
+      - uses: actions/upload-artifact@v7
+        with:
+          name: larp-linux
+          path: package/output
+          if-no-files-found: error
+
+  release:
+    name: Draft release
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: larp-linux
+      - name: Create a draft for review
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" LARP-x86_64.AppImage* sources/* --draft \
+            --verify-tag --generate-notes --title "LARP $GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY"
