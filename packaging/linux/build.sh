@@ -16,6 +16,8 @@ ffmpeg_sha256=d1406dea139dba8b99409d78222272fe25fe30cc5dad7e11c70874f45e4ed17f
 # Newer NVIDIA headers would refuse older drivers. These accept 470 and up.
 nvidia=11.1.5.3
 nvidia_sha256=2974b91062197e0527dffa3aadd8fe3bfa6681ae45f5ff9181bc0ca6479abd59
+go=1.27.5
+go_sha256=174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91
 appimagetool_sha256=ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0
 runtime_sha256=2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d
 
@@ -36,6 +38,12 @@ download https://github.com/AppImage/appimagetool/releases/download/1.9.1/appima
 download https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64 \
   $runtime_sha256 runtime
 chmod +x appimagetool
+download "https://go.dev/dl/go$go.linux-amd64.tar.gz" $go_sha256 "go$go.tar.gz"
+if [ "$(cat "$work/go/VERSION" 2>/dev/null | head -n 1)" != "go$go" ]; then
+  rm -rf "$work/go"
+  tar -xf "go$go.tar.gz" -C "$work"
+fi
+export PATH=$work/go/bin:$PATH GOTOOLCHAIN=local
 
 # The linker takes the first directory that has a library in any form. These are static, so the
 # programs carry them. Everything that talks to the graphics card or desktop stays dynamic.
@@ -68,8 +76,12 @@ cmake -S "$source" -B "$work/cloudy" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCLOUD
 cmake --build "$work/cloudy"
 cargo build --release --locked --manifest-path "$source/app/Cargo.toml" --target-dir "$work/app"
 
+"$source/link/build.sh" "$work/link" test
+"$source/link/build.sh" "$work/link"
+
 rm -rf "$app"
-install -D -t "$app/usr/bin" "$work/cloudy"/cloudy-{host,client,keygen} "$work/app/release/cloudy"
+install -D -t "$app/usr/bin" "$work/cloudy"/cloudy-{host,client,keygen} "$work/app/release/cloudy" \
+  "$work/link/cloudy-link"
 strip "$app/usr/bin"/*
 # Only used where the system has no libva, so that Cloudy still starts there.
 install -D -m 644 -t "$app/usr/lib/fallback" "$libraries"/libva{,-drm}.so.2
@@ -88,6 +100,8 @@ for package in libx264-dev libsodium-dev libva2 libstdc++-12-dev; do
   install -m 644 "/usr/share/doc/$package/copyright" "$licenses/$package"
 done
 python3 "$source/packaging/linux/rust_licenses.py" "$source/app/Cargo.toml" > "$licenses/rust-crates"
+(cd "$source/link" && python3 "$source/packaging/linux/go_licenses.py" "$work/link/link.mod" \
+  "$(cat "$work/link/tags")") > "$licenses/go-modules"
 
 # The GPL asks for the source of x264 and FFmpeg next to the download.
 cp "$work/downloads/ffmpeg-$ffmpeg.tar.xz" "$output/sources/"

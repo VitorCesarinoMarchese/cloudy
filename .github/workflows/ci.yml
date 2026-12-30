@@ -65,3 +65,24 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
+
+  link:
+    name: Link on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: link/go.mod
+          cache-dependency-path: link/go.sum
+      - run: test -z "$(gofmt -l link)"
+      - run: link/build.sh build-link test
+      - run: link/build.sh build-link
