@@ -6,7 +6,7 @@ Cloudy shares your screen with friends, with little delay. Click **Share my scre
 and they paste it to watch. The video is encrypted and goes straight from your PC to theirs, with no
 account and never through a relay.
 
-![One copy of the app sharing, and another showing the video](docs/images/app.png)
+![The app while sharing, and a game on another PC shown in the app](docs/images/app.png)
 
 **[Download for Linux](https://github.com/VitorCesarinoMarchese/cloudy/releases/latest)** ·
 **[How to use it](docs/tutorial.md)**

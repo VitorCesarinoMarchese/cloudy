@@ -4,7 +4,7 @@ The app in [`app/`](../app/) shares a screen or shows a friend's, without a term
 written in Rust with [egui](https://github.com/emilk/egui). It runs `cloudy-host`
 to capture and send, and `cloudy-client` to receive and decode, and draws the video itself.
 
-![One copy of the app sharing, and another showing the video](images/app.png)
+![The app while sharing, and a game on another PC shown in the app](images/app.png)
 
 ## Use it
 
