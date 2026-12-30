@@ -7,7 +7,8 @@ Today a friend must install Tailscale, make an account, accept a shared PC, and 
 The goal is to install Cloudy, paste one code once, and from then on click a name in a list.
 
 [iroh](https://docs.rs/crate/iroh/latest) would connect the two PCs. It finds a direct path
-through home routers where it can, and otherwise passes the encrypted traffic through a relay.
+through home routers where it can. By itself it falls back to a relay, which rule 10 forbids for video.
+[Tailcat](#tailcat) can do the same job.
 Tailscale stays as a second way to connect.
 
 ## What changes for security
@@ -39,6 +40,9 @@ stolen key opens recorded streams.
    `cloudy-client` then listen only on the PC itself, at `127.0.0.1`.
 8. **Offline when closed.** The PC can be reached only while the app is open.
 9. **No secrets in logs:** no codes, keys, identities, or addresses of friends.
+10. **Direct or not at all.** The screen never goes through a relay, not even encrypted. If the PCs can't
+    reach each other directly, the app says so and sends nothing. The same applies if a direct
+    connection is lost later.
 
 ## Attacks and answers
 
@@ -49,7 +53,7 @@ stolen key opens recorded streams.
 | Someone replaces the code in the chat | The words differ (3) |
 | A stranger connects over the internet | Rejected by identity (4) |
 | Many connections, to slow the PC down | Limits on waiting connections and attempts, and iroh's address check (`Incoming::retry`) |
-| A relay reads or changes the video | It cannot: iroh encrypts from end to end |
+| A relay reads or changes the video | It never gets the video (10) |
 | A former friend connects | Rejected (6) |
 | A friend sends damaged video or packets | See below |
 
@@ -92,7 +96,7 @@ run of eight seconds, so these are first impressions, not a benchmark.
 
 **The free relay cannot carry a screen.** Even at 0.5 Mbps, packets piled up faster than it passed
 them on. Adaptive video at 4 Mbps showed 6 of 360 pictures. So a friend who cannot be reached
-directly needs Tailscale, or a relay that Cloudy pays for.
+directly needs Tailscale.
 
 **The first connection failed once,** because iroh's DNS service did not know the new identity yet.
 A code should therefore also hold the relay's address, and the app should try again.
@@ -117,14 +121,42 @@ Video is synthetic, adaptive from 4 Mbps, at 30 pictures per second for 12 secon
   That may be a limit of the test's setup. Until it is understood, a friend without IPv6 may need
   Tailscale.
 
+### Tailcat
+
+[Tailcat](https://github.com/tailscale/tailcat) is Tailscale's connection code as a library. It needs no
+account and no installation, and [croc](https://github.com/schollz/croc) uses it. A test program
+carried Cloudy's packets through Tailcat 0.8.0 with rule 10 enforced: a small change in its network code
+discards every data packet that would go to a relay. Only the messages that set up the connection
+pass, about 500 to 1,300 bytes on each side.
+
+To check the rule, direct connections were switched off on one laptop. With the change, no data
+packet left, and 61 were discarded. Without it, 231 went to the relay.
+
+On 30 December 2026, a PC on a home connection sent to a laptop on another network. Video is as above.
+The network was slow that day, so compare only the rows here with each other.
+
+| Path | Pictures shown, of 360 | Round trip, median of each run |
+|---|---|---|
+| Tailscale, three runs | 360, 331, 336 | 300, 243, 232 ms |
+| Tailcat, direct over IPv6, three runs | 343, 316, 351 | 175, 324, 254 ms |
+| Tailcat, direct over IPv4, two runs | 314, 360 | 279, 266 ms |
+
+- **IPv6 connected in 7 of 7 attempts and IPv4 in 8 of 12,** in about 1 to 3 seconds. The four
+  failures sent nothing. Why they failed is not known.
+- **The picture was about as good as Tailscale's.** The runs differ more from each other than the two
+  paths do.
+- **It is experimental.** Its API can change, its public servers can be withdrawn, and its authors say
+  it was not designed for two people who don't trust each other. Rules 1 to 9 still apply.
+- **Losing the direct path during a stream** has not been tested between two networks.
+
 ## Before friends can use it
 
 First, a test program between two PCs on different networks, used only by the author:
 
 - [x] The delay of a direct connection is close to Tailscale's.
 - [ ] A direct connection loses no more pictures than Tailscale.
-- [ ] Direct connections over IPv4, or a clear reason why not.
-- [ ] A relay that is fast enough for the connections that cannot be direct. The free one is not.
+- [ ] Direct connections over IPv4 every time, or a clear reason why not. Tailcat managed 8 of 12.
+- [ ] A clear message when a direct connection is not possible. No relay is used (rule 10).
 - [x] Cloudy's encrypted packets fit. They have up to 1,248 bytes, and iroh carried up to 1,414 after
       its first moments. Until then, the few larger ones have to be split.
 
