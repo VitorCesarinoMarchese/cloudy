@@ -97,13 +97,33 @@ directly needs Tailscale, or a relay that Cloudy pays for.
 **The first connection failed once,** because iroh's DNS service did not know the new identity yet.
 A code should therefore also hold the relay's address, and the app should try again.
 
-A direct connection between two homes has not been tested.
+### Between two networks
+
+On the same day, a PC on a home connection sent to a laptop on a phone's mobile data. For iroh, the
+test program used only the real network cards, so that iroh could not use Tailscale's network.
+Video is synthetic, adaptive from 4 Mbps, at 30 pictures per second for 12 seconds.
+
+| Path | Test | Pictures shown | Round trip, median and 95% |
+|---|---|---|---|
+| Tailscale | Video, two runs | 360 and 360 of 360 | 67 and 102 ms, 65 and 99 ms |
+| iroh, direct over IPv6 | Video, two runs | 355 and 356 of 360 | 65 and 98 ms, 67 and 100 ms |
+| iroh, IPv4 only | Video, one run | 7 of 360 | used the free relay |
+| Tailscale | 12 Mbps, one run | 240 of 240 | not recorded |
+| iroh, direct over IPv6 | 12 Mbps, two runs | 225 and 236 of 240 | not recorded |
+
+- **The delay was the same as Tailscale's.** Connecting took about 0.6 seconds.
+- **iroh lost a few pictures in every run, and Tailscale none.** The cause is not known.
+- **IPv4 alone did not become direct** in two runs, although Tailscale managed it on the same networks.
+  That may be a limit of the test's setup. Until it is understood, a friend without IPv6 may need
+  Tailscale.
 
 ## Before friends can use it
 
 First, a test program between two PCs on different networks, used only by the author:
 
-- [ ] The delay and smoothness of a direct connection are close to Tailscale's.
+- [x] The delay of a direct connection is close to Tailscale's.
+- [ ] A direct connection loses no more pictures than Tailscale.
+- [ ] Direct connections over IPv4, or a clear reason why not.
 - [ ] A relay that is fast enough for the connections that cannot be direct. The free one is not.
 - [x] Cloudy's encrypted packets fit. They have up to 1,248 bytes, and iroh carried up to 1,414 after
       its first moments. Until then, the few larger ones have to be split.
