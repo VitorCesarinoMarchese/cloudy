@@ -4,10 +4,10 @@ use crate::{
     invite::Invite,
     setup::{self, Share},
     video::Screen,
+    viewers::Viewers,
 };
 use eframe::egui;
 use std::{
-    net::Ipv4Addr,
     sync::mpsc::{Receiver, TryRecvError, channel},
     thread,
     time::Duration,
@@ -52,17 +52,12 @@ impl Stage {
         matches!(self, Self::Sharing | Self::Watching)
     }
 
-    /// The stage after a line from cloudy-host.
-    fn after_host(self, line: &str) -> Self {
+    /// The stage after a line from cloudy-host, with this many viewers.
+    fn after_host(self, line: &str, viewers: usize) -> Self {
         if line.starts_with("Select a screen") {
             Self::ChoosingScreen
-        } else if line.starts_with("Waiting for a viewer") {
-            Self::WaitingForFriend
-        } else if line.starts_with("Viewer connected") {
-            Self::Sharing
-        } else if let Some(age) = value(line, "Feedback age ms: ") {
-            // A viewer that left stops answering.
-            if age < 3000 {
+        } else if line.starts_with("Waiting for a viewer") || line.starts_with("Viewer ") {
+            if viewers > 0 {
                 Self::Sharing
             } else {
                 Self::WaitingForFriend
@@ -104,9 +99,8 @@ pub struct Stream {
     pub stage: Stage,
     pub code: Option<String>,
     pub screen: Screen,
-    /// The person and PC that watch, once Tailscale said so.
-    pub viewer: Option<String>,
-    asked: Option<Receiver<Option<String>>>,
+    /// Only filled while sharing.
+    pub viewers: Viewers,
     context: egui::Context,
     prepared: Option<Receiver<Result<Share, String>>>,
     process: Option<Process>,
@@ -126,8 +120,7 @@ impl Stream {
             stage: Stage::Preparing,
             code: None,
             screen: Screen::default(),
-            viewer: None,
-            asked: None,
+            viewers: Viewers::default(),
             context: context.clone(),
             prepared: Some(prepared),
             process: None,
@@ -151,8 +144,7 @@ impl Stream {
         Ok(Self {
             stage: Stage::Connecting,
             code: None,
-            viewer: None,
-            asked: None,
+            viewers: Viewers::default(),
             context: context.clone(),
             prepared: None,
             process: Some(start("cloudy-client", &arguments, Some(screen.clone()), context)?),
@@ -181,18 +173,6 @@ impl Stream {
         Ok(())
     }
 
-    fn ask_who(&mut self, address: Ipv4Addr) {
-        let (sender, asked) = channel();
-        let wake = self.context.clone();
-        thread::spawn(move || {
-            // If another viewer came or the stream ended, nobody receives this.
-            let _ = sender.send(setup::owner(address));
-            wake.request_repaint();
-        });
-        self.viewer = None; // Never the previous viewer's name.
-        self.asked = Some(asked);
-    }
-
     /// Reads what happened since the last call. Returns a result once the stream ended.
     pub fn update(&mut self) -> Option<Result<(), String>> {
         if let Some(prepared) = &self.prepared {
@@ -208,19 +188,14 @@ impl Stream {
         }
         let sharing = self.code.is_some();
         for line in self.process.as_mut()?.lines() {
-            if let Some(address) = viewer_address(&line) {
-                self.ask_who(address);
-            }
             self.stage = if sharing {
-                self.stage.after_host(&line)
+                self.viewers.follow(&line, &self.context);
+                self.stage.after_host(&line, self.viewers.count())
             } else {
                 self.stage.after_viewer(&line, &mut self.received)
             };
         }
-        if let Some(answer) = self.asked.as_ref().and_then(|asked| asked.try_recv().ok()) {
-            self.viewer = answer;
-            self.asked = None;
-        }
+        self.viewers.update();
         if self.stage == Stage::Paused {
             self.screen.clear(); // So the old picture does not flash up when the video returns.
         }
@@ -231,10 +206,6 @@ impl Stream {
         };
         Some(result.map_err(|message| explain(&message)))
     }
-}
-
-fn viewer_address(line: &str) -> Option<Ipv4Addr> {
-    line.strip_prefix("Viewer: ")?.parse().ok()
 }
 
 fn start(
@@ -269,36 +240,18 @@ mod tests {
     #[test]
     fn follows_a_host() {
         let mut stage = Stage::Preparing;
-        for (line, expected) in [
-            ("Select a screen in the desktop portal.", Stage::ChoosingScreen),
-            ("Waiting for a viewer.", Stage::WaitingForFriend),
-            ("Viewer connected.", Stage::Sharing),
-            ("Encoder: h264_vaapi 1920x1080", Stage::Sharing),
-            (
-                "Feedback: 9 RTT us: 8000 Feedback age ms: 240 Rejected feedback: 0",
-                Stage::Sharing,
-            ),
-            (
-                "Feedback: 9 RTT us: 8000 Feedback age ms: 3100 Rejected feedback: 0",
-                Stage::WaitingForFriend,
-            ),
-            (
-                "Feedback: 1 RTT us: 8000 Feedback age ms: 5 Rejected feedback: 0",
-                Stage::Sharing,
-            ),
+        for (line, viewers, expected) in [
+            ("Select a screen in the desktop portal.", 0, Stage::ChoosingScreen),
+            ("Waiting for a viewer.", 0, Stage::WaitingForFriend),
+            ("Viewer joined: 100.64.0.1:4000", 1, Stage::Sharing),
+            ("Encoder: h264_vaapi 1920x1080", 1, Stage::Sharing),
+            ("Viewer joined: 100.64.0.2:4000", 2, Stage::Sharing),
+            ("Viewer left: 100.64.0.1:4000", 1, Stage::Sharing),
+            ("Viewer left: 100.64.0.2:4000", 0, Stage::WaitingForFriend),
         ] {
-            stage = stage.after_host(line);
+            stage = stage.after_host(line, viewers);
             assert_eq!(stage, expected, "{line}");
         }
-    }
-
-    #[test]
-    fn finds_the_viewers_address() {
-        assert_eq!(
-            viewer_address("Viewer: 100.64.0.7"),
-            Some(Ipv4Addr::new(100, 64, 0, 7))
-        );
-        assert_eq!(viewer_address("Viewer connected."), None);
     }
 
     #[test]

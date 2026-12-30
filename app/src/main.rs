@@ -6,22 +6,25 @@ mod setup;
 mod sky;
 mod stream;
 mod video;
+mod viewers;
 
 use eframe::egui::{
     self, Align, Color32, CursorIcon, FontData, FontDefinitions, FontFamily, FontId, IconData, Label, Layout,
     Rect, Response, RichText, Role, Sense, Stroke, StrokeKind, TextEdit, TextureHandle, TextureOptions,
     Theme, ViewportCommand, WidgetInfo, pos2, vec2,
 };
-use eframe::egui::{ScrollArea, text::LayoutJob};
+use eframe::egui::{ScrollArea, text::LayoutJob, text_selection::CCursorRange};
 use fit::Fit;
 use invite::Invite;
 use sky::{CREAM, INK, Sky};
 use std::{sync::Arc, time::Duration};
-use stream::{Stage, Stream};
+use stream::Stream;
 use video::{Renderer, Screen};
+use viewers::Viewers;
 
 const TEAL: Color32 = Color32::from_rgb(18, 92, 104);
 const MIST: Color32 = Color32::from_rgb(219, 229, 216);
+const MUTED: Color32 = Color32::from_rgb(92, 106, 116);
 const BRICK: Color32 = Color32::from_rgb(166, 45, 34);
 const TAILSCALE_DOWNLOAD: &str = "https://tailscale.com/download";
 const TAILSCALE_MACHINES: &str = "https://login.tailscale.com/admin/machines";
@@ -33,6 +36,9 @@ const SKY_HEIGHT: f32 = 276.0;
 /// The room that the controls need below the sky, and the status alone.
 const CONTROLS: f32 = 344.0;
 const STATUS: f32 = 190.0;
+/// Three rows of the list of viewers. More of them scroll.
+const VIEWERS: f32 = 3.0 * VIEWER_ROW;
+const VIEWER_ROW: f32 = 28.0;
 const COLUMN: f32 = 404.0;
 /// Seconds that the video controls stay after the mouse moved.
 const LINGER: f32 = 2.5;
@@ -45,9 +51,21 @@ const LOGO: f32 = 44.0;
 
 enum Page {
     Home,
-    Share { stream: Stream, copied: bool },
+    Share {
+        stream: Stream,
+        copied: bool,
+        renaming: Option<Renaming>,
+    },
     Join,
     Watch(Stream),
+}
+
+/// A new nickname that is being typed.
+struct Renaming {
+    row: usize,
+    id: String,
+    text: String,
+    focus: bool,
 }
 
 struct App {
@@ -197,6 +215,7 @@ impl App {
         self.page = Page::Share {
             stream: Stream::share(ctx, fresh),
             copied: false,
+            renaming: None,
         };
     }
 
@@ -289,6 +308,7 @@ impl App {
         let window = ui.max_rect();
         let height = match self.page {
             Page::Watch(_) => window.height() - STATUS,
+            Page::Share { .. } => SKY_HEIGHT.min(window.height() - CONTROLS) - VIEWERS - 10.0,
             _ => SKY_HEIGHT.min(window.height() - CONTROLS),
         }
         .max(60.0);
@@ -438,21 +458,113 @@ fn open_with_desktop(url: &str) -> bool {
 }
 
 fn status(ui: &mut egui::Ui, stream: &Stream) {
-    let stage = stream.stage;
-    let (title, detail) = stage.text();
-    let color = if stage.live() { TEAL } else { INK };
-    message(ui, 28.0, RichText::new(title).size(LARGE).color(color));
-    let viewer = stream.viewer.as_ref().filter(|_| stage == Stage::Sharing);
-    let Some(viewer) = viewer else {
-        return message(ui, 44.0, RichText::new(detail));
+    let (title, detail) = stream.stage.text();
+    let color = if stream.stage.live() { TEAL } else { INK };
+    let title = match stream.viewers.count() {
+        0 | 1 => title.into(),
+        count => format!("{count} friends are watching"),
     };
-    // Two lines, like the texts for the other stages. A long name is cut, and shown on hover.
-    ui.allocate_ui(vec2(ui.available_width(), 44.0), |ui| {
-        ui.set_min_height(44.0);
-        ui.spacing_mut().item_spacing.y = 0.0;
-        ui.add(Label::new(viewer).truncate());
-        ui.label(detail);
+    message(ui, 28.0, RichText::new(title).size(LARGE).color(color));
+    message(ui, 44.0, RichText::new(detail));
+}
+
+/// Who is watching, in a list of fixed height. Names can be changed in place.
+fn viewer_list(ui: &mut egui::Ui, viewers: &mut Viewers, renaming: &mut Option<Renaming>) {
+    let mut finished = None;
+    ui.spacing_mut().item_spacing.y = 0.0;
+    ScrollArea::vertical()
+        .max_height(VIEWERS)
+        .min_scrolled_height(VIEWERS)
+        .auto_shrink(false)
+        .show(ui, |ui| {
+            if viewers.rows().is_empty() {
+                ui.label(RichText::new("No one is watching yet.").color(MUTED));
+            }
+            for index in 0..viewers.rows().len() {
+                let size = vec2(ui.available_width(), VIEWER_ROW);
+                let layout = Layout::right_to_left(Align::Center);
+                ui.push_id(index, |ui| {
+                    ui.allocate_ui_with_layout(size, layout, |ui| {
+                        finished = viewer_row(ui, viewers, index, renaming).or(finished.take());
+                    });
+                });
+            }
+        });
+    if let Some(Renaming { id, text, .. }) = finished {
+        // The name is used either way. Only the next start would miss it.
+        if let Err(error) = viewers.rename(id, &text) {
+            eprintln!("{error}");
+        }
+    }
+}
+
+/// Returns the new name once it was entered.
+fn viewer_row(
+    ui: &mut egui::Ui,
+    viewers: &Viewers,
+    row: usize,
+    renaming: &mut Option<Renaming>,
+) -> Option<Renaming> {
+    let viewer = &viewers.rows()[row];
+    ui.set_min_height(VIEWER_ROW);
+    ui.add_space(12.0); // The scroll bar appears here.
+    let current = renaming
+        .as_mut()
+        .filter(|edit| edit.row == row && Some(edit.id.as_str()) == viewer.id());
+    if let Some(edit) = current {
+        let save = ui.link("Save").clicked();
+        let mut output = TextEdit::singleline(&mut edit.text)
+            .char_limit(32)
+            .hint_text("Nickname")
+            .desired_width(f32::INFINITY)
+            .show(ui);
+        let field = output.response.response;
+        if std::mem::take(&mut edit.focus) {
+            field.request_focus();
+            // Typing replaces the old name.
+            let all = CCursorRange::select_all(&output.galley);
+            output.state.cursor.set_char_range(Some(all));
+            output.state.store(ui.ctx(), field.id);
+        }
+        if ui.input(|input| input.key_pressed(egui::Key::Escape)) {
+            *renaming = None;
+            return None;
+        }
+        // Taken here, because the same click can start to rename another row.
+        return if save || field.lost_focus() {
+            renaming.take()
+        } else {
+            None
+        };
+    }
+    if let Some(id) = viewer.id()
+        && ui
+            .link("Rename")
+            .on_hover_text("Only you see this name. Clear it to get the original back.")
+            .clicked()
+    {
+        *renaming = Some(Renaming {
+            row,
+            id: id.into(),
+            text: viewers.nickname(id).unwrap_or_default().into(),
+            focus: true,
+        });
+    }
+    ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+        let (dot, _) = ui.allocate_exact_size(vec2(8.0, 8.0), Sense::hover());
+        let name = viewers.name(viewer);
+        let (color, text) = if viewer.here {
+            ui.painter().rect_filled(dot, 0, TEAL);
+            (INK, name)
+        } else {
+            (MUTED, format!("Left: {name}"))
+        };
+        let label = ui.add(Label::new(RichText::new(text).color(color)).truncate());
+        if let Some(full) = viewer.full_name() {
+            label.on_hover_text(full);
+        }
     });
+    None
 }
 
 impl eframe::App for App {
@@ -493,8 +605,13 @@ impl eframe::App for App {
                     ui.add_space(6.0);
                     back = button(ui, "Stop watching", false, 52.0).clicked();
                 }
-                Page::Share { stream, copied } => {
+                Page::Share {
+                    stream,
+                    copied,
+                    renaming,
+                } => {
                     status(ui, stream);
+                    ui.scope(|ui| viewer_list(ui, &mut stream.viewers, renaming));
                     let code = stream.code.clone();
                     ui.add_enabled_ui(code.is_some(), |ui| {
                         let text = if *copied { "Code copied" } else { "Copy code" };
