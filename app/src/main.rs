@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod engine;
 mod fit;
+mod friends;
 mod invite;
 mod setup;
 mod sky;
@@ -13,8 +14,9 @@ use eframe::egui::{
     Rect, Response, RichText, Role, Sense, Stroke, StrokeKind, TextEdit, TextureHandle, TextureOptions,
     Theme, ViewportCommand, WidgetInfo, pos2, vec2,
 };
-use eframe::egui::{ScrollArea, text::LayoutJob, text_selection::CCursorRange};
+use eframe::egui::{ScrollArea, text_selection::CCursorRange};
 use fit::Fit;
+use friends::{Friend, Friends, Nicknames};
 use invite::Invite;
 use sky::{CREAM, INK, Sky};
 use std::{sync::Arc, time::Duration};
@@ -36,13 +38,12 @@ const SKY_HEIGHT: f32 = 276.0;
 /// The room that the controls need below the sky, and the status alone.
 const CONTROLS: f32 = 344.0;
 const STATUS: f32 = 190.0;
-/// Three rows of the list of viewers. More of them scroll.
-const VIEWERS: f32 = 3.0 * VIEWER_ROW;
-const VIEWER_ROW: f32 = 28.0;
+/// Three rows of a list of people. More of them scroll.
+const ROWS: f32 = 3.0 * ROW;
+const ROW: f32 = 28.0;
 const COLUMN: f32 = 404.0;
 /// Seconds that the video controls stay after the mouse moved.
 const LINGER: f32 = 2.5;
-const CODE_HEIGHT: f32 = 88.0;
 const MARGIN: f32 = 28.0;
 /// The pixel font is drawn for multiples of 11.
 const BODY: f32 = 16.5;
@@ -56,8 +57,27 @@ enum Page {
         copied: bool,
         renaming: Option<Renaming>,
     },
-    Join,
+    Join(JoinPage),
     Watch(Stream),
+}
+
+struct JoinPage {
+    friends: Friends,
+    renaming: Option<Renaming>,
+    code: String,
+    focus_code: bool,
+}
+
+impl JoinPage {
+    fn new(context: &egui::Context) -> Self {
+        let friends = Friends::load(context);
+        Self {
+            focus_code: friends.list().is_empty(),
+            friends,
+            renaming: None,
+            code: String::new(),
+        }
+    }
 }
 
 /// A new nickname that is being typed.
@@ -68,10 +88,21 @@ struct Renaming {
     focus: bool,
 }
 
+impl Renaming {
+    fn new(row: usize, id: &str, nicknames: &Nicknames) -> Self {
+        Self {
+            row,
+            id: id.into(),
+            text: nicknames.get(id).unwrap_or_default().into(),
+            focus: true,
+        }
+    }
+}
+
 struct App {
     page: Page,
-    code: String,
-    focus_code: bool,
+    /// What friends see when this user watches.
+    name: String,
     error: Option<String>,
     sky: Sky,
     clouds: TextureHandle,
@@ -117,10 +148,7 @@ fn main() -> eframe::Result {
                 .load_texture("clouds", sky.draw(0.0), TextureOptions::NEAREST);
             Ok(Box::new(App {
                 page: Page::Home,
-                code: setup::remembered()
-                    .map(|invite| invite.code())
-                    .unwrap_or_default(),
-                focus_code: false,
+                name: setup::own_name(),
                 error: None,
                 sky,
                 clouds,
@@ -219,11 +247,8 @@ impl App {
         };
     }
 
-    fn watch(&mut self, ctx: &egui::Context) {
-        let started = Invite::parse(&self.code)
-            .map_err(String::from)
-            .and_then(|invite| Stream::watch(ctx, &invite));
-        match started {
+    fn watch(&mut self, ctx: &egui::Context, friend: &Friend) {
+        match Stream::watch(ctx, friend, &self.name) {
             Ok(stream) => {
                 self.error = None;
                 self.page = Page::Watch(stream);
@@ -245,8 +270,7 @@ impl App {
         }
         if button(ui, "Watch a friend", false, 64.0).clicked() {
             self.error = None;
-            self.focus_code = true;
-            self.page = Page::Join;
+            self.page = Page::Join(JoinPage::new(ui.ctx()));
         }
         ui.add_space(4.0);
         self.error(ui);
@@ -257,48 +281,69 @@ impl App {
     }
 
     fn join(&mut self, ui: &mut egui::Ui) {
+        let Page::Join(page) = &mut self.page else {
+            return;
+        };
+        page.friends.update();
+        let (mut watch, mut back) = (None, false);
         ui.horizontal(|ui| {
-            ui.label("Paste your friend's code.");
+            ui.label("Your name");
+            TextEdit::singleline(&mut self.name)
+                .char_limit(setup::NAME_LETTERS)
+                .hint_text("What friends see")
+                .desired_width(f32::INFINITY)
+                .show(ui);
+        });
+        ui.scope(
+            |ui| match friend_list(ui, &mut page.friends, &mut page.renaming) {
+                Some(Chosen::Watch(friend)) => watch = Some(Ok(friend)),
+                Some(Chosen::Remove(friend)) => self.error = page.friends.remove(&friend).err(),
+                None => {}
+            },
+        );
+        ui.horizontal(|ui| {
+            ui.label("New friend? Paste their code.");
             if ui.link("Paste").clicked() {
-                self.code.clear();
+                page.code.clear();
                 self.error = None;
-                self.focus_code = true;
+                page.focus_code = true;
                 ui.ctx().send_viewport_cmd(ViewportCommand::RequestPaste);
             }
         });
-        // Codes contain dashes, and breaking lines there would change the number of lines.
-        let mut layout = |ui: &egui::Ui, text: &dyn egui::TextBuffer, width: f32| {
-            let mut job = LayoutJob::simple(text.as_str().into(), FontId::proportional(BODY), INK, width);
-            job.wrap.break_anywhere = true;
-            ui.fonts_mut(|fonts| fonts.layout_job(job))
-        };
-        let code = ScrollArea::vertical()
-            .max_height(CODE_HEIGHT)
-            .min_scrolled_height(CODE_HEIGHT)
-            .auto_shrink(false)
-            .show(ui, |ui| {
-                let field = TextEdit::multiline(&mut self.code)
-                    .desired_rows(3)
-                    .margin(egui::Margin::same(10))
-                    .layouter(&mut layout)
-                    .hint_text("CLOUDY-…");
-                ui.add_sized(vec2(ui.available_width(), CODE_HEIGHT), field)
-            })
-            .inner;
-        if std::mem::take(&mut self.focus_code) {
+        let code = TextEdit::singleline(&mut page.code)
+            .margin(egui::Margin::same(8))
+            .hint_text("CLOUDY-…")
+            .desired_width(f32::INFINITY)
+            .show(ui)
+            .response
+            .response;
+        if std::mem::take(&mut page.focus_code) {
             code.request_focus();
         }
         if code.changed() {
             self.error = None;
         }
-        self.error(ui);
-        let enter = code.has_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
-        if button(ui, "Watch", true, 52.0).clicked() || enter {
-            self.watch(ui.ctx());
-        }
-        if button(ui, "Back", false, 52.0).clicked() {
+        let enter = code.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
+        let text = self.error.as_deref().unwrap_or_default();
+        message(ui, 44.0, RichText::new(text).color(BRICK));
+        ui.columns(2, |columns| {
+            if button(&mut columns[1], "Add & watch", true, 52.0).clicked() || enter {
+                let invite = Invite::parse(&page.code).map_err(String::from);
+                watch = Some(invite.and_then(|invite| page.friends.add(&invite)));
+            }
+            if button(&mut columns[0], "Back", false, 52.0).clicked() {
+                back = true;
+            }
+        });
+        if back {
             self.error = None;
             self.page = Page::Home;
+            return;
+        }
+        match watch {
+            Some(Ok(friend)) => self.watch(ui.ctx(), &friend),
+            Some(Err(error)) => self.error = Some(error),
+            None => {}
         }
     }
 
@@ -308,7 +353,7 @@ impl App {
         let window = ui.max_rect();
         let height = match self.page {
             Page::Watch(_) => window.height() - STATUS,
-            Page::Share { .. } => SKY_HEIGHT.min(window.height() - CONTROLS) - VIEWERS - 10.0,
+            Page::Share { .. } | Page::Join(_) => SKY_HEIGHT.min(window.height() - CONTROLS) - ROWS - 10.0,
             _ => SKY_HEIGHT.min(window.height() - CONTROLS),
         }
         .max(60.0);
@@ -420,15 +465,15 @@ impl App {
     }
 
     /// Follows the running stream, and returns home when it ends.
-    fn update(&mut self) {
+    fn update(&mut self, context: &egui::Context) {
         let stream = match &mut self.page {
             Page::Share { stream, .. } | Page::Watch(stream) => stream,
-            Page::Home | Page::Join => return,
+            Page::Home | Page::Join(_) => return,
         };
         if let Some(result) = stream.update() {
             self.error = result.err();
             self.page = match self.page {
-                Page::Watch(_) => Page::Join,
+                Page::Watch(_) => Page::Join(JoinPage::new(context)),
                 _ => Page::Home,
             };
         }
@@ -468,108 +513,173 @@ fn status(ui: &mut egui::Ui, stream: &Stream) {
     message(ui, 44.0, RichText::new(detail));
 }
 
-/// Who is watching, in a list of fixed height. Names can be changed in place.
-fn viewer_list(ui: &mut egui::Ui, viewers: &mut Viewers, renaming: &mut Option<Renaming>) {
-    let mut finished = None;
+/// A list of people, of fixed height.
+fn rows(ui: &mut egui::Ui, count: usize, empty: &str, mut row: impl FnMut(&mut egui::Ui, usize)) {
     ui.spacing_mut().item_spacing.y = 0.0;
     ScrollArea::vertical()
-        .max_height(VIEWERS)
-        .min_scrolled_height(VIEWERS)
+        .max_height(ROWS)
+        .min_scrolled_height(ROWS)
         .auto_shrink(false)
         .show(ui, |ui| {
-            if viewers.rows().is_empty() {
-                ui.label(RichText::new("No one is watching yet.").color(MUTED));
+            if count == 0 {
+                ui.label(RichText::new(empty).color(MUTED));
             }
-            for index in 0..viewers.rows().len() {
-                let size = vec2(ui.available_width(), VIEWER_ROW);
-                let layout = Layout::right_to_left(Align::Center);
+            for index in 0..count {
+                let size = vec2(ui.available_width(), ROW);
                 ui.push_id(index, |ui| {
-                    ui.allocate_ui_with_layout(size, layout, |ui| {
-                        finished = viewer_row(ui, viewers, index, renaming).or(finished.take());
+                    ui.allocate_ui_with_layout(size, Layout::right_to_left(Align::Center), |ui| {
+                        ui.set_min_height(ROW);
+                        ui.add_space(12.0); // The scroll bar appears here.
+                        row(ui, index);
                     });
                 });
             }
         });
+}
+
+/// The field for a new nickname. Returns the name once it was entered or clicked away from. With
+/// remove, a link sets it instead.
+fn rename_field(
+    ui: &mut egui::Ui,
+    renaming: &mut Option<Renaming>,
+    remove: Option<&mut bool>,
+) -> Option<Renaming> {
+    let edit = renaming.as_mut()?;
+    // Save takes the place of the link that opened this, so a double click is harmless.
+    let save = ui.link("Save").clicked();
+    let mut keep = false;
+    if let Some(remove) = remove {
+        ui.add_space(6.0);
+        let link = ui.link("Remove");
+        *remove = link.clicked();
+        // The press takes the focus from the field, but must not end the renaming yet.
+        keep = link.is_pointer_button_down_on();
+    }
+    let mut output = TextEdit::singleline(&mut edit.text)
+        .char_limit(setup::NAME_LETTERS)
+        .hint_text("Nickname")
+        .desired_width(f32::INFINITY)
+        .show(ui);
+    let field = output.response.response;
+    if std::mem::take(&mut edit.focus) {
+        field.request_focus();
+        // Typing replaces the old name.
+        let all = CCursorRange::select_all(&output.galley);
+        output.state.cursor.set_char_range(Some(all));
+        output.state.store(ui.ctx(), field.id);
+    }
+    if ui.input(|input| input.key_pressed(egui::Key::Escape)) {
+        *renaming = None;
+        return None;
+    }
+    // Taken here, because the same click can start to rename another row.
+    if save || (field.lost_focus() && !keep) {
+        renaming.take()
+    } else {
+        None
+    }
+}
+
+fn is_renaming(renaming: &Option<Renaming>, row: usize, id: &str) -> bool {
+    renaming
+        .as_ref()
+        .is_some_and(|edit| edit.row == row && edit.id == id)
+}
+
+fn finish_renaming(nicknames: &mut Nicknames, finished: Option<Renaming>) {
     if let Some(Renaming { id, text, .. }) = finished {
         // The name is used either way. Only the next start would miss it.
-        if let Err(error) = viewers.rename(id, &text) {
+        if let Err(error) = nicknames.set(id, &text) {
             eprintln!("{error}");
         }
     }
 }
 
-/// Returns the new name once it was entered.
-fn viewer_row(
-    ui: &mut egui::Ui,
-    viewers: &Viewers,
-    row: usize,
-    renaming: &mut Option<Renaming>,
-) -> Option<Renaming> {
-    let viewer = &viewers.rows()[row];
-    ui.set_min_height(VIEWER_ROW);
-    ui.add_space(12.0); // The scroll bar appears here.
-    let current = renaming
-        .as_mut()
-        .filter(|edit| edit.row == row && Some(edit.id.as_str()) == viewer.id());
-    if let Some(edit) = current {
-        let save = ui.link("Save").clicked();
-        let mut output = TextEdit::singleline(&mut edit.text)
-            .char_limit(32)
-            .hint_text("Nickname")
-            .desired_width(f32::INFINITY)
-            .show(ui);
-        let field = output.response.response;
-        if std::mem::take(&mut edit.focus) {
-            field.request_focus();
-            // Typing replaces the old name.
-            let all = CCursorRange::select_all(&output.galley);
-            output.state.cursor.set_char_range(Some(all));
-            output.state.store(ui.ctx(), field.id);
+/// Who is watching. Names can be changed in place.
+fn viewer_list(ui: &mut egui::Ui, viewers: &mut Viewers, renaming: &mut Option<Renaming>) {
+    let mut finished = None;
+    rows(ui, viewers.rows().len(), "No one is watching yet.", |ui, row| {
+        let viewer = &viewers.rows()[row];
+        if viewer.id().is_some_and(|id| is_renaming(renaming, row, id)) {
+            finished = rename_field(ui, renaming, None).or(finished.take());
+            return;
         }
-        if ui.input(|input| input.key_pressed(egui::Key::Escape)) {
-            *renaming = None;
-            return None;
+        if let Some(id) = viewer.id()
+            && ui
+                .link("Rename")
+                .on_hover_text("Only you see this name. Clear it to get the original back.")
+                .clicked()
+        {
+            *renaming = Some(Renaming::new(row, id, &viewers.nicknames));
         }
-        // Taken here, because the same click can start to rename another row.
-        return if save || field.lost_focus() {
-            renaming.take()
-        } else {
-            None
-        };
-    }
-    if let Some(id) = viewer.id()
-        && ui
-            .link("Rename")
-            .on_hover_text("Only you see this name. Clear it to get the original back.")
-            .clicked()
-    {
-        *renaming = Some(Renaming {
-            row,
-            id: id.into(),
-            text: viewers.nickname(id).unwrap_or_default().into(),
-            focus: true,
+        ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+            let (dot, _) = ui.allocate_exact_size(vec2(8.0, 8.0), Sense::hover());
+            let name = viewers.name(viewer);
+            let (color, text) = if viewer.here {
+                ui.painter().rect_filled(dot, 0, TEAL);
+                (INK, name)
+            } else {
+                (MUTED, format!("Left: {name}"))
+            };
+            let label = ui.add(Label::new(RichText::new(text).color(color)).truncate());
+            if let Some(full) = viewer.full_name() {
+                label.on_hover_text(full);
+            }
         });
-    }
-    ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-        let (dot, _) = ui.allocate_exact_size(vec2(8.0, 8.0), Sense::hover());
-        let name = viewers.name(viewer);
-        let (color, text) = if viewer.here {
-            ui.painter().rect_filled(dot, 0, TEAL);
-            (INK, name)
-        } else {
-            (MUTED, format!("Left: {name}"))
-        };
-        let label = ui.add(Label::new(RichText::new(text).color(color)).truncate());
-        if let Some(full) = viewer.full_name() {
-            label.on_hover_text(full);
-        }
     });
-    None
+    finish_renaming(&mut viewers.nicknames, finished);
+}
+
+enum Chosen {
+    Watch(Friend),
+    Remove(Friend),
+}
+
+/// The saved friends. Removing one takes two clicks, because it needs their code to undo.
+fn friend_list(ui: &mut egui::Ui, friends: &mut Friends, renaming: &mut Option<Renaming>) -> Option<Chosen> {
+    let (mut finished, mut chosen) = (None, None);
+    rows(
+        ui,
+        friends.list().len(),
+        "Your friends will be listed here.",
+        |ui, row| {
+            let friend = &friends.list()[row];
+            let id = friend.id();
+            if is_renaming(renaming, row, &id) {
+                let mut remove = false;
+                finished = rename_field(ui, renaming, Some(&mut remove)).or(finished.take());
+                if remove {
+                    chosen = Some(Chosen::Remove(friend.clone()));
+                    (*renaming, finished) = (None, None);
+                }
+                return;
+            }
+            if ui.link("Edit").clicked() {
+                *renaming = Some(Renaming::new(row, &id, &friends.nicknames));
+            }
+            ui.add_space(6.0);
+            let watch = ui.link("Watch").clicked();
+            ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                let name = Label::new(RichText::new(friends.name(friend)).color(INK))
+                    .truncate()
+                    .sense(Sense::click());
+                let name = ui
+                    .add(name)
+                    .on_hover_text(friend.full_name())
+                    .on_hover_cursor(CursorIcon::PointingHand);
+                if watch || name.clicked() {
+                    chosen = Some(Chosen::Watch(friend.clone()));
+                }
+            });
+        },
+    );
+    finish_renaming(&mut friends.nicknames, finished);
+    chosen
 }
 
 impl eframe::App for App {
     fn logic(&mut self, context: &egui::Context, _frame: &mut eframe::Frame) {
-        self.update();
+        self.update(context);
         self.fit_window(context);
     }
 
@@ -599,7 +709,7 @@ impl eframe::App for App {
             let (mut back, mut fresh) = (false, false);
             match &mut self.page {
                 Page::Home => self.home(ui),
-                Page::Join => self.join(ui),
+                Page::Join(_) => self.join(ui),
                 Page::Watch(stream) => {
                     status(ui, stream);
                     ui.add_space(6.0);

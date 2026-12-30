@@ -1,8 +1,10 @@
 //! Who watches this PC's screen.
-use crate::setup::{self, Person};
+use crate::{
+    friends::Nicknames,
+    setup::{self, Person},
+};
 use eframe::egui;
 use std::{
-    collections::BTreeMap,
     net::SocketAddrV4,
     sync::mpsc::{Receiver, Sender, channel},
     thread,
@@ -10,6 +12,8 @@ use std::{
 
 pub struct Viewer {
     address: SocketAddrV4,
+    /// What they want to be called.
+    chosen: Option<String>,
     /// Known once Tailscale answered.
     person: Option<Person>,
     pub here: bool,
@@ -19,7 +23,7 @@ pub struct Viewer {
 /// nothing moves under the mouse.
 pub struct Viewers {
     rows: Vec<Viewer>,
-    nicknames: BTreeMap<String, String>,
+    pub nicknames: Nicknames,
     answers: Receiver<(SocketAddrV4, Option<Person>)>,
     answer: Sender<(SocketAddrV4, Option<Person>)>,
 }
@@ -29,7 +33,7 @@ impl Default for Viewers {
         let (answer, answers) = channel();
         Self {
             rows: Vec::new(),
-            nicknames: setup::nicknames(),
+            nicknames: Nicknames::load(),
             answers,
             answer,
         }
@@ -47,6 +51,16 @@ impl Viewers {
                 let _ = answer.send((address, setup::owner(*address.ip())));
                 wake.request_repaint();
             });
+        } else if let Some((address, name)) = line
+            .strip_prefix("Viewer named: ")
+            .and_then(|rest| rest.split_once(' '))
+        {
+            let name = Some(setup::clean(name)).filter(|name| !name.is_empty());
+            for viewer in &mut self.rows {
+                if Ok(viewer.address) == address.parse() {
+                    viewer.chosen.clone_from(&name);
+                }
+            }
         } else if let Some(address) = after(line, "Viewer left: ") {
             for viewer in self.rows.iter_mut().filter(|viewer| viewer.address == address) {
                 viewer.here = false;
@@ -57,6 +71,7 @@ impl Viewers {
     fn join(&mut self, address: SocketAddrV4) {
         let new = Viewer {
             address,
+            chosen: None,
             person: None,
             here: true,
         };
@@ -89,26 +104,17 @@ impl Viewers {
         self.rows.iter().filter(|viewer| viewer.here).count()
     }
 
-    pub fn nickname(&self, id: &str) -> Option<&str> {
-        self.nicknames.get(id).map(String::as_str)
-    }
-
-    /// Remembers what to call a PC. An empty name brings back the one from Tailscale.
-    pub fn rename(&mut self, id: String, name: &str) -> Result<(), String> {
-        let name = setup::clean(name);
-        if name.is_empty() {
-            self.nicknames.remove(&id);
-        } else {
-            self.nicknames.insert(id, name);
-        }
-        setup::save_nicknames(&self.nicknames)
-    }
-
     pub fn name(&self, viewer: &Viewer) -> String {
-        let Some(person) = &viewer.person else {
-            return "A friend".into();
-        };
-        self.nickname(&person.id).unwrap_or(&person.name).into()
+        let person = viewer.person.as_ref();
+        if let Some(name) = person.and_then(|person| self.nicknames.get(&person.id)) {
+            return name.into();
+        }
+        // Anyone can call themselves anything, so the PC's name stays next to it.
+        match (&viewer.chosen, person.and_then(|person| person.pc.as_ref())) {
+            (Some(name), Some(pc)) => format!("{name} on {pc}"),
+            (Some(name), None) => name.clone(),
+            (None, _) => person.map_or("A friend".into(), |person| person.name.clone()),
+        }
     }
 }
 
@@ -138,7 +144,7 @@ mod tests {
 
     fn viewers() -> Viewers {
         Viewers {
-            nicknames: BTreeMap::new(),
+            nicknames: Nicknames::default(),
             ..Default::default()
         }
     }
@@ -172,6 +178,7 @@ mod tests {
         let person = Person {
             id: "node1".into(),
             name: "Ana Lima on den-pc".into(),
+            pc: Some("den-pc".into()),
         };
         viewers
             .answer
@@ -179,7 +186,12 @@ mod tests {
             .unwrap();
         viewers.update();
         assert_eq!(viewers.name(&viewers.rows()[0]), "Ana Lima on den-pc");
-        viewers.nicknames.insert("node1".into(), "Nina".into());
+        viewers.follow(
+            "Viewer named: 100.64.0.1:1 Ana the \u{202e}Great",
+            &egui::Context::default(),
+        );
+        assert_eq!(viewers.name(&viewers.rows()[0]), "Ana the Great on den-pc");
+        viewers.nicknames = Nicknames::with("node1", "Nina");
         assert_eq!(viewers.name(&viewers.rows()[0]), "Nina");
         assert_eq!(viewers.rows()[0].full_name(), Some("Ana Lima on den-pc"));
     }
