@@ -135,8 +135,9 @@ def verify_cycles(samples, cycles):
         require(max(s['delivered_kbps'] for s in low) <= 820,
                 f'cycle {cycle + 1}: proxy exceeded its capacity budget')
         # The controller probes upward until the queue overflows, then cuts once. One such
-        # probe loses a few packets within two samples; an unsettled target loses far more.
-        require(sum(s['drops'] for s in low) <= 12 and any(not s['drops'] for s in low),
+        # probe loses a burst within two samples, larger where a coarse timer sends packets in
+        # groups (20 seen on Windows); an unsettled target loses about 80 or more a second.
+        require(sum(s['drops'] for s in low) <= 32 and any(not s['drops'] for s in low),
                 f'cycle {cycle + 1}: continued drops after low-capacity settling')
         # The last overshoot at low capacity may still lower the target just after the change.
         turning_point = min(s['target_kbps'] for s in samples
