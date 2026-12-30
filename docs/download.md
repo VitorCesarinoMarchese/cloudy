@@ -9,7 +9,7 @@ to install or build.
    [releases page](https://github.com/VitorCesarinoMarchese/cloudy/releases).
 2. Right-click the file, open **Properties**, and allow it to run as a program. The name of this
    setting depends on the desktop: "Executable as Program" in GNOME, "Is executable" in KDE.
-3. Double-click it, then follow [the app guide](app.md#use-it).
+3. Double-click it, then follow [the tutorial](tutorial.md#share-your-screen).
 
 To remove it, delete the file. The codes are kept in `~/.config/cloudy`.
 
