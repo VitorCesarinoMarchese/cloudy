@@ -59,6 +59,7 @@ PipeWire checks were completed with an unlocked desktop.
 - [Read the Obsidian study notes](obsidian/README.md)
 - [[tutorial|Learn to use the app, with pictures]]
 - [[app|Share a screen with the app]]
+- [[link|Connect without an account]]
 - [[download|Get or build the Linux download]]
 - [[sessions|Set up keys, encrypted streaming, and restart recovery]]
 - [[development|Run the programs by hand]]
