@@ -94,6 +94,9 @@ jobs:
         with:
           name: app-test
           path: app-test/*.*
+      - name: Check with Microsoft Defender
+        shell: pwsh
+        run: packaging\windows\scan.ps1 package\output\Cloudy-Setup.exe
       - uses: actions/upload-artifact@v7
         with:
           name: cloudy-windows

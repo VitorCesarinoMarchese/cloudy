@@ -16,6 +16,13 @@ SetCompressor /SOLID lzma
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "English"
+VIProductVersion "${VERSION}.0"
+VIAddVersionKey "ProductName" "Cloudy"
+VIAddVersionKey "ProductVersion" "${VERSION}"
+VIAddVersionKey "FileVersion" "${VERSION}"
+VIAddVersionKey "FileDescription" "Cloudy installer"
+VIAddVersionKey "CompanyName" "Vitor Cesarino Marchese"
+VIAddVersionKey "LegalCopyright" "See the licenses folder"
 
 Section
   SetOutPath "$INSTDIR"
@@ -24,6 +31,7 @@ Section
   CreateShortcut "$SMPROGRAMS\Cloudy.lnk" "$INSTDIR\cloudy.exe" "" "$INSTDIR\cloudy.ico"
   WriteRegStr HKCU "${UNINSTALL}" "DisplayName" "Cloudy"
   WriteRegStr HKCU "${UNINSTALL}" "DisplayIcon" "$INSTDIR\cloudy.ico"
+  WriteRegStr HKCU "${UNINSTALL}" "DisplayVersion" "${VERSION}"
   WriteRegStr HKCU "${UNINSTALL}" "Publisher" "Vitor Cesarino Marchese"
   WriteRegStr HKCU "${UNINSTALL}" "UninstallString" '"$INSTDIR\uninstall.exe"'
   WriteRegStr HKCU "${UNINSTALL}" "QuietUninstallString" '"$INSTDIR\uninstall.exe" /S'
