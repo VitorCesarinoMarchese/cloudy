@@ -83,11 +83,12 @@ licenses=$app/usr/share/licenses
 install -D -m 644 "$source/LICENSE" "$licenses/cloudy"
 install -m 644 "$source/app/assets/DepartureMono-LICENSE.txt" "$licenses/departure-mono"
 install -m 644 "$work/ffmpeg/COPYING.GPLv2" "$licenses/ffmpeg"
-install -m 644 "$source/packaging/linux/LICENSES.txt" "$licenses/README"
+install -m 644 "$source/packaging/LICENSES.txt" "$licenses/README"
 for package in libx264-dev libsodium-dev libva2 libstdc++-12-dev; do
   install -m 644 "/usr/share/doc/$package/copyright" "$licenses/$package"
 done
-python3 "$source/packaging/linux/rust_licenses.py" "$source/app/Cargo.toml" > "$licenses/rust-crates"
+python3 "$source/packaging/rust_licenses.py" "$source/app/Cargo.toml" x86_64-unknown-linux-gnu \
+  > "$licenses/rust-crates"
 
 # The GPL asks for the source of x264 and FFmpeg next to the download.
 cp "$work/downloads/ffmpeg-$ffmpeg.tar.xz" "$output/sources/"

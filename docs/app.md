@@ -97,5 +97,5 @@ Not tested yet:
 
 - a PC shared from another Tailscale account
 - displays with a scale other than 1
-- Windows. CI builds the app and runs its unit tests there, but the programs that it runs are
-  [still being ported](../README.md#milestone-status).
+- a real Windows PC. CI shares and watches with [the installed app](windows.md#installer) on a
+  virtual desktop.

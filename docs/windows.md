@@ -5,6 +5,20 @@ H.264, adaptive bitrate, and encrypted sessions build for Windows 10 or newer.
 `--codec nvidia` builds too, but has never run on Windows with an NVIDIA GPU. There is
 no GPU codec for Intel and AMD on Windows.
 
+## Installer
+
+`Cloudy-Setup.exe` installs [the app](app.md) for the current user, without asking for an
+administrator. It adds Cloudy to the Start menu and to the list of installed apps, where it can
+be removed. The codes stay in `%LOCALAPPDATA%\cloudy`.
+
+The installer has no paid signature, so Windows warns that it is from an unknown publisher:
+click **More info**, then **Run anyway**. The first time you share, Windows asks whether
+`cloudy-host` may use the network. Allow it, or your friend can't connect.
+
+CI builds it with [`build.sh`](../packaging/windows/build.sh) for each pull request, as the
+artifact `cloudy-windows`. It is not part of releases yet, because nobody has tried it on a real PC.
+Like [the Linux download](download.md#how-it-works), it carries its own small FFmpeg and is under the GPL.
+
 ## Build
 
 Install [MSYS2](https://www.msys2.org), open its CLANG64 shell, and run:
@@ -22,8 +36,8 @@ shell, which has the needed DLLs on its path.
 ## Differences from Linux
 
 - Capture uses DXGI Desktop Duplication. It takes the primary monitor without asking,
-  while Linux shows a picker. Rotated monitors are refused, and the mouse pointer is
-  not drawn.
+  while Linux shows a picker. Rotated monitors are refused. Windows delivers the mouse
+  pointer apart from the picture, so the program draws it in.
 - Key files get an access list that names only the current user. `cloudy-host` and
   `cloudy-client` refuse a key file that another ordinary account can read, as they
   refuse a mode other than 0600 on Linux.
@@ -43,6 +57,11 @@ and codecs, and fails if handles or live heap allocations keep growing.
 
 The `dxgi-capture` test shows a small window in three known colors and finds each one
 in frames captured from the runner's desktop. That desktop is virtual and has no GPU.
+
+CI also installs `Cloudy-Setup.exe`, opens two copies of the app, and shares and watches with real
+mouse clicks (`tests/windows_app.py`). A stand-in for Tailscale gives the address of the same PC, and
+Mesa draws the window without a GPU. It checks that the viewer's window shows the video, that nothing
+keeps running afterwards, and that the uninstaller removes every file.
 
 CI also streams between a native Windows build and a Linux build in WSL 2 on the same
 machine, in both directions (`tests/interop.py`). WSL 2 runs a real Linux kernel with
