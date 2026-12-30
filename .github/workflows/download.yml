@@ -1,4 +1,4 @@
-name: Linux download
+name: Downloads
 
 on:
   push:
@@ -33,6 +33,70 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: cloudy-linux
+          path: package/output
+          if-no-files-found: error
+
+  windows:
+    name: Windows download
+    runs-on: windows-2025
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: CLANG64
+          update: true
+          install: diffutils make
+          pacboy: >-
+            clang:p cmake:p compiler-rt:p libsodium:p mesa:p nasm:p ninja:p nsis:p
+            pkgconf:p python:p x264:p
+      - uses: actions/checkout@v7
+      - name: Build the app
+        shell: pwsh
+        env:
+          RUSTFLAGS: -C target-feature=+crt-static # Needs no Visual C++ runtime.
+        run: |
+          rustup update stable --no-self-update
+          cargo build --release --locked --manifest-path app/Cargo.toml
+          (Get-Command cargo).Source | Split-Path >> cargo.txt
+      - name: Build the installer
+        run: |
+          PATH="$PATH:$(cygpath -u "$(tr -d '\r' < cargo.txt)")"
+          packaging/windows/build.sh package app/target/release/cloudy.exe
+      - name: Test the programs
+        run: ctest --test-dir package/cloudy --output-on-failure
+      - name: Install
+        shell: pwsh
+        run: |
+          Start-Process package\output\Cloudy-Setup.exe /S -Wait
+          Get-ChildItem "$env:LOCALAPPDATA\Programs\Cloudy"
+      - name: Share and watch with the installed app
+        env:
+          GALLIUM_DRIVER: llvmpipe # Mesa's Direct3D driver ends the app on this runner.
+        run: |
+          installed="$(cygpath -u "$LOCALAPPDATA")/Programs/Cloudy"
+          # The runner has no graphics driver. Mesa draws with the CPU instead.
+          cp "$MINGW_PREFIX/bin/opengl32.dll" "$installed/"
+          mkdir tools && clang tests/fake_tailscale.c -static -o tools/tailscale.exe
+          python tests/windows_app.py "$installed" tools app-test
+          rm "$installed/opengl32.dll"
+      - name: Uninstall
+        shell: pwsh
+        run: |
+          $folder = "$env:LOCALAPPDATA\Programs\Cloudy"
+          Start-Process "$folder\uninstall.exe" "/S _?=$folder" -Wait
+          Remove-Item "$folder\uninstall.exe" -ErrorAction Ignore # It cannot delete itself with _?=.
+          if (Get-ChildItem $folder -ErrorAction Ignore) { Get-ChildItem $folder; exit 1 }
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: app-test
+          path: app-test/*.*
+      - uses: actions/upload-artifact@v7
+        with:
+          name: cloudy-windows
           path: package/output
           if-no-files-found: error
 
