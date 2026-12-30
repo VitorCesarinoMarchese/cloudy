@@ -15,6 +15,12 @@ The installer has no paid signature, so Windows warns that it is from an unknown
 click **More info**, then **Run anyway**. The first time you share, Windows asks whether
 `cloudy-host` may use the network. Allow it, or your friend can't connect.
 
+If Microsoft Defender instead says that the file has a virus, do not get around it. Defender once
+blocked a build of the installer as `Trojan:Win32/Wacatac`, with the ending `!ml` for a guess by machine
+learning. It accepted every program inside, and an installer made again from the same files. CI now
+checks each installer with Defender and its online service (`packaging/windows/scan.ps1`), and a
+blocked one is not published. Defender can still change its mind later.
+
 CI builds it with [`build.sh`](../packaging/windows/build.sh) for each pull request, as the
 artifact `cloudy-windows`. It is not part of releases yet, because nobody has tried it on a real PC.
 Like [the Linux download](download.md#how-it-works), it carries its own small FFmpeg and is under the GPL.
