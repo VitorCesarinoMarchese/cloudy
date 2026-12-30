@@ -15,7 +15,7 @@
 #include <system_error>
 #include <thread>
 #include <unistd.h>
-namespace larp {
+namespace cloudy {
 namespace {
 constexpr std::size_t prefix_size = 8, nonce_size = 24, overhead = 48;
 // One lost heartbeat must not end a session, so an unanswered ping is repeated. A receiver
@@ -564,4 +564,4 @@ ReceiveResult SessionSocket::receive(std::span<std::byte> buffer, int timeout_ms
         state_->drive(socket_);
     return {ReceiveStatus::timeout, 0, {}};
 }
-} // namespace larp
+} // namespace cloudy

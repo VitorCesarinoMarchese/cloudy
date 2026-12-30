@@ -31,10 +31,10 @@ def main():
         entry for entry in original["profiles"] if entry["name"] != name
     ])
     minimal = {"profiles": matching, "rules": []}
-    renamed = {"profiles": [dict(matching[0], name="LarpLeakProbe")], "rules": []}
+    renamed = {"profiles": [dict(matching[0], name="CloudyLeakProbe")], "rules": []}
     env = dict(os.environ, ASAN_OPTIONS="detect_leaks=1:protect_shadow_gap=0")
     failed = False
-    with tempfile.TemporaryDirectory(prefix="larp-profiles-") as directory:
+    with tempfile.TemporaryDirectory(prefix="cloudy-profiles-") as directory:
         for label, data in [("original", None), ("filtered", filtered),
                             ("minimal-duplicate", minimal), ("renamed", renamed)]:
             command = ["bwrap", "--ro-bind", "/", "/", "--dev-bind", "/dev", "/dev",

@@ -26,13 +26,13 @@ def ssh(remote, command):
 
 def run(args):
     build = args.build.resolve()
-    with tempfile.TemporaryDirectory(prefix='larp-secure-tailscale-') as temporary:
+    with tempfile.TemporaryDirectory(prefix='cloudy-secure-tailscale-') as temporary:
         directory = pathlib.Path(temporary)
         key = directory / 'session.key'
-        subprocess.run([str(build / 'larp-keygen'), str(key)], check=True, stdout=subprocess.DEVNULL)
-        remote_dir = subprocess.run(ssh(args.remote, ['mktemp', '-d', '/tmp/larp-secure-key.XXXXXX']),
+        subprocess.run([str(build / 'cloudy-keygen'), str(key)], check=True, stdout=subprocess.DEVNULL)
+        remote_dir = subprocess.run(ssh(args.remote, ['mktemp', '-d', '/tmp/cloudy-secure-key.XXXXXX']),
                                     check=True, capture_output=True, text=True).stdout.strip()
-        require(bool(re.fullmatch(r'/tmp/larp-secure-key\.[A-Za-z0-9]+', remote_dir)),
+        require(bool(re.fullmatch(r'/tmp/cloudy-secure-key\.[A-Za-z0-9]+', remote_dir)),
                 'unexpected remote temporary directory')
         processes, files = [], []
 
@@ -64,7 +64,7 @@ def run(args):
             return text
 
         def local_receiver(seconds, port='0'):
-            return start([str(build / 'larp-client'), '--view-h264', args.local_ip, port,
+            return start([str(build / 'cloudy-client'), '--view-h264', args.local_ip, port,
                           str(seconds), '--key-file', str(key), '--peer', args.remote_ip])
 
         try:
@@ -72,7 +72,7 @@ def run(args):
             subprocess.run(ssh(args.remote, ['chmod', '600', f'{remote_dir}/session.key']), check=True)
             first, first_log = local_receiver(4)
             port = ready(first, first_log)
-            sender, sender_log = start(ssh(args.remote, [f'{args.remote_build}/larp-host',
+            sender, sender_log = start(ssh(args.remote, [f'{args.remote_build}/cloudy-host',
                 '--h264-synthetic', args.local_ip, port, '300', '30', '--adaptive', '2000',
                 '--key-file', f'{remote_dir}/session.key', '--bind', args.remote_ip]))
             first_text = finish(first, first_log)
@@ -89,11 +89,11 @@ def run(args):
             print('PASS: remote sender reconnected after local receiver restart; encrypted video and feedback resumed')
 
             receiver, receiver_log = start(ssh(args.remote, ['env', 'SDL_VIDEO_DRIVER=dummy',
-                f'{args.remote_build}/larp-client', '--view-h264', args.remote_ip, '0', '10',
+                f'{args.remote_build}/cloudy-client', '--view-h264', args.remote_ip, '0', '10',
                 '--key-file', f'{remote_dir}/session.key', '--peer', args.local_ip]))
             port = ready(receiver, receiver_log)
             for _ in range(2):
-                host, host_log = start([str(build / 'larp-host'), '--h264-synthetic', args.remote_ip,
+                host, host_log = start([str(build / 'cloudy-host'), '--h264-synthetic', args.remote_ip,
                     port, '60', '20', '--adaptive', '2000', '--key-file', str(key), '--bind', args.local_ip])
                 finish(host, host_log)
             receiver_text = finish(receiver, receiver_log)

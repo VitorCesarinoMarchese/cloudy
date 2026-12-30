@@ -10,22 +10,22 @@ acceptance are complete with the software codec.
 Build the current branch, then start a receiver:
 
 ```sh
-cmake -S . -B build-resume -DCMAKE_BUILD_TYPE=Release -DLARP_TEST_NVIDIA=OFF
+cmake -S . -B build-resume -DCMAKE_BUILD_TYPE=Release -DCLOUDY_TEST_NVIDIA=OFF
 cmake --build build-resume -j2
-./build-resume/larp-client --view-h264 127.0.0.1 5000 15
+./build-resume/cloudy-client --view-h264 127.0.0.1 5000 15
 ```
 
 In another terminal, send synthetic video for about ten seconds:
 
 ```sh
-./build-resume/larp-host --h264-synthetic 127.0.0.1 5000 300 30 --adaptive 2000
+./build-resume/cloudy-host --h264-synthetic 127.0.0.1 5000 300 30 --adaptive 2000
 ```
 
 For screen capture, start a receiver with enough time for portal selection,
 then use:
 
 ```sh
-./build-resume/larp-host --h264 127.0.0.1 5000 30 30 --adaptive 2000
+./build-resume/cloudy-host --h264 127.0.0.1 5000 30 30 --adaptive 2000
 ```
 
 `KBPS` is the initial video bitrate, from 128 through 8,000 decimal kilobits
@@ -136,7 +136,7 @@ big-endian. A probe is exactly 32 bytes and a reply is exactly 96 bytes.
 | 64 | 8 | Dropped incomplete frames |
 | 72 | 8 | Entirely skipped frames |
 | 80 | 8 | Completed frames rejected by the media decoder |
-| 88 | 8 | Received media UDP payload bytes, including L.A.R.P. headers |
+| 88 | 8 | Received media UDP payload bytes, including Cloudy headers |
 
 Each counter is bounded to `2^60` when parsing. Missing packets cannot exceed
 expected packets, corrupt frames cannot exceed completed frames, and completed

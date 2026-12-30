@@ -4,7 +4,7 @@ Investigated on 2026-09-14 with NVIDIA 615.71.09, GTX 1660 Ti, glibc
 2.44, GCC 16.2.1 and FFmpeg 9.0.1. The CUDA library build ID is
 `bc95112d022d2c8bd1a723ed309d4331b21c76bc`.
 
-Two independent triggers account for the reports. Neither requires L.A.R.P.'s
+Two independent triggers account for the reports. Neither requires Cloudy's
 codec implementation. No production workaround or sanitizer suppression was
 added, and milestone 5 remains incomplete.
 
@@ -22,13 +22,13 @@ parser handling that profile name twice during initialization. The installed
 NVIDIA profile file contains one definition of it.
 
 The following experiment changes the profile file only inside a private mount
-namespace. It requires the optional `bubblewrap` diagnostic tool; L.A.R.P.
+namespace. It requires the optional `bubblewrap` diagnostic tool; Cloudy
 does not depend on it. The real profile file remains untouched.
 
 ```sh
 python3 benchmarks/nvidia_profiles.py \
   /usr/share/nvidia/nvidia-application-profiles-615.71.09-rc \
-  ./build-sanitize/larp-cuda-init
+  ./build-sanitize/cloudy-cuda-init
 ```
 
 | Profile visible to the probe | LeakSanitizer result | Process exit |
@@ -36,7 +36,7 @@ python3 benchmarks/nvidia_profiles.py \
 | Original installed file | 183 bytes, 4 allocations | 1 |
 | Original with only that profile definition removed | No reported leak | 0 |
 | Only that profile definition, no rules | 183 bytes, 4 allocations | 1 |
-| Same minimal definition renamed `LarpLeakProbe` | No reported leak | 0 |
+| Same minimal definition renamed `CloudyLeakProbe` | No reported leak | 0 |
 
 Every case returns success from `cuInit`. The experiment runner returns 1 if
 any probe fails, preserving the sanitizer failures. These results isolate a
@@ -59,9 +59,9 @@ destroy function frees that allocation.
 The FFmpeg-only session probe now accepts two experimental modes:
 
 ```sh
-ASAN_OPTIONS=detect_leaks=1:protect_shadow_gap=0 ./build-sanitize/larp-nvenc-sessions 10
-ASAN_OPTIONS=detect_leaks=1:protect_shadow_gap=0 ./build-sanitize/larp-nvenc-sessions 10 hold
-ASAN_OPTIONS=detect_leaks=1:protect_shadow_gap=0 ./build-sanitize/larp-nvenc-sessions 10 drain
+ASAN_OPTIONS=detect_leaks=1:protect_shadow_gap=0 ./build-sanitize/cloudy-nvenc-sessions 10
+ASAN_OPTIONS=detect_leaks=1:protect_shadow_gap=0 ./build-sanitize/cloudy-nvenc-sessions 10 hold
+ASAN_OPTIONS=detect_leaks=1:protect_shadow_gap=0 ./build-sanitize/cloudy-nvenc-sessions 10 drain
 ```
 
 `hold` retains one RAII library handle until every session has been freed,
@@ -94,7 +94,7 @@ vendor lifecycle implementation, but does not establish a fix for 615.71.09.
 
 These probes narrow the failures to profile replacement and encoder-library
 teardown. They do not justify suppressing leak detection, deleting system
-profiles, or making NVIDIA libraries permanent globals in L.A.R.P.
+profiles, or making NVIDIA libraries permanent globals in Cloudy
 
 The next useful step is to reproduce these cases on another supported driver
 version, or submit the isolated reproductions to NVIDIA. No driver change or
@@ -125,7 +125,7 @@ The [hardware log](../benchmarks/results/milestone-five-locked-sanitize.log)
 records the failures with leak detection enabled. The standalone CUDA-only
 probe again reports 183 bytes in four allocations after successful `cuInit(0)`;
 its [log](../benchmarks/results/milestone-five-locked-cuda.log) reproduces the
-failure outside L.A.R.P.'s codec implementation. Encoder tests report the
+failure outside Cloudy's codec implementation. Encoder tests report the
 existing 279-byte, six-allocation total. No desktop capture, driver changes,
 profile changes, or sanitizer suppressions were used. Milestone 5 remains
 blocked by the vendor lifecycle leaks.
@@ -138,11 +138,11 @@ Every probe leaks exactly what it leaked on 615.71.09: 183 bytes for `cuInit`,
 and 1,143 for ten drained. The four profile comparisons also match. The newer
 driver does not fix either cause.
 
-This run also compared L.A.R.P.'s own hardware tests with the empty probes.
+This run also compared Cloudy's own hardware tests with the empty probes.
 `nvenc` encodes over 1,000 frames and leaks 279 bytes, the same as a probe
 that never submits a frame. `nvdec` leaks 231 bytes, which is the `cuInit`
 total plus one 48-byte condition variable. No leak record in the C++ hardware
-tests contains a L.A.R.P. frame. This is evidence that the codec backends add no
+tests contains a Cloudy frame. This is evidence that the codec backends add no
 leak of their own, within what LeakSanitizer can detect.
 
 All 5 hardware tests pass in Release, and all 26 other tests pass in both

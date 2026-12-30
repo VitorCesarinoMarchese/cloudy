@@ -1,6 +1,6 @@
 ---
 tags:
-  - larp
+  - cloudy
   - technical-study
 project: ../..
 reviewed: 2026-10-03
@@ -8,7 +8,7 @@ reviewed: 2026-10-03
 
 # UDP protocol and reassembly
 
-UDP delivers datagrams, not frames. A large frame must be split, and its pieces can arrive out of order, arrive twice, or never arrive. LARP defines its own framing and accepts a frame only when every required packet is present.
+UDP delivers datagrams, not frames. A large frame must be split, and its pieces can arrive out of order, arrive twice, or never arrive. Cloudy defines its own framing and accepts a frame only when every required packet is present.
 
 ## Two layers of framing
 
@@ -18,7 +18,7 @@ All transport integers are unsigned and big-endian. `encode` and `decode` serial
 
 | Offset | Bytes | Meaning |
 | --- | --- | --- |
-| 0 | 4 | Magic `LARP` |
+| 0 | 4 | Magic `LARP`, from the project's first name |
 | 4 | 2 | Version 1 |
 | 6 | 8 | Frame ID |
 | 14 | 4 | Packet index |
@@ -54,7 +54,7 @@ The transport timestamp comes from the sender's monotonic clock. It cannot be su
 
 Plaintext mode pins the first structurally valid media source IP and port. A host restart usually creates a different ephemeral port and resets its frame IDs, so that mode still needs a new client for each host session. Pinning is accounting and filtering, not authentication.
 
-Secure mode requires a shared key and an expected sender IP. A completed handshake selects the authenticated source endpoint. Fresh session generations allow new frame IDs and source ports without restarting the surviving process. `Reassembler::reset_session` discards any partial frame as superseded, clears the previous ID boundary, and preserves cumulative counters. See [LARP - Session security and recovery](LARP%20-%20Session%20security%20and%20recovery.md).
+Secure mode requires a shared key and an expected sender IP. A completed handshake selects the authenticated source endpoint. Fresh session generations allow new frame IDs and source ports without restarting the surviving process. `Reassembler::reset_session` discards any partial frame as superseded, clears the previous ID boundary, and preserves cumulative counters. See [Cloudy - Session security and recovery](Cloudy%20-%20Session%20security%20and%20recovery.md).
 
 ## Loss counters answer different questions
 

@@ -14,7 +14,7 @@ import time
 if len(sys.argv) != 4:
     raise SystemExit(__doc__)
 target, build, address = sys.argv[1:]
-command = shlex.join([str(pathlib.PurePosixPath(build) / 'larp-client'), address, '0', '3'])
+command = shlex.join([str(pathlib.PurePosixPath(build) / 'cloudy-client'), address, '0', '3'])
 client = subprocess.Popen(['timeout', '10', 'tailscale', 'ssh', target, command],
                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
 try:

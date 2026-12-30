@@ -1,6 +1,6 @@
 ---
 tags:
-  - larp
+  - cloudy
   - technical-study
 project: ../..
 reviewed: 2026-10-03
@@ -56,7 +56,7 @@ Before each frame, `AdaptiveSender::wait_until` waits for the deadline, services
 
 The client polls window events, then waits at most 10 ms for UDP input. It expires incomplete frames even when traffic stops. Recognized feedback control packets take a separate path before media accounting.
 
-In plaintext mode, the first structurally valid media packet pins the source endpoint. Secure mode first checks the configured peer address, authenticates the envelope, and rejects replayed counters. Only decrypted application packets reach media and feedback processing. A new authenticated generation resets partial reassembly, peer selection, and decoder state. See [LARP - Session security and recovery](LARP%20-%20Session%20security%20and%20recovery.md). `Reassembler::accept` either rejects the packet, updates the active frame, or returns a complete borrowed byte span. The client consumes that span immediately. H.264 mode decodes into a reusable RGB buffer, then saves the first valid image or calls the window's `present` method.
+In plaintext mode, the first structurally valid media packet pins the source endpoint. Secure mode first checks the configured peer address, authenticates the envelope, and rejects replayed counters. Only decrypted application packets reach media and feedback processing. A new authenticated generation resets partial reassembly, peer selection, and decoder state. See [Cloudy - Session security and recovery](Cloudy%20-%20Session%20security%20and%20recovery.md). `Reassembler::accept` either rejects the packet, updates the active frame, or returns a complete borrowed byte span. The client consumes that span immediately. H.264 mode decodes into a reusable RGB buffer, then saves the first valid image or calls the window's `present` method.
 
 ## Separate transport completion from usable video
 
@@ -72,4 +72,4 @@ Synchronous work makes lifetimes easier to follow, but encoding or presentation 
 
 Sources: [sender entry](../../host/main.cpp), [H.264 sender](../../host/h264_main.cpp), [receiver](../../client/main.cpp), [build configuration](../../CMakeLists.txt).
 
-Next: [LARP - UDP protocol and reassembly](LARP%20-%20UDP%20protocol%20and%20reassembly.md).
+Next: [Cloudy - UDP protocol and reassembly](Cloudy%20-%20UDP%20protocol%20and%20reassembly.md).

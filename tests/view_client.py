@@ -16,7 +16,7 @@ clients = []
 
 def start(mode, *options):
     client = subprocess.Popen(
-        [str(build / 'larp-client'), mode, '127.0.0.1', '0', '2', *options],
+        [str(build / 'cloudy-client'), mode, '127.0.0.1', '0', '2', *options],
         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=environment)
     clients.append(client)
     line = read_line(client.stdout, 3)
@@ -44,7 +44,7 @@ try:
             packet = struct.pack('!IHQIIQI', 0x4c415250, 1, frame_id, 0, 1, 0, len(body)) + body
             sender.sendto(packet, ('127.0.0.1', raw_port))
     host = subprocess.run(
-        [str(build / 'larp-host'), '--h264-synthetic', '127.0.0.1', str(h264_port),
+        [str(build / 'cloudy-host'), '--h264-synthetic', '127.0.0.1', str(h264_port),
          '10', '10', '--codec', 'software'], capture_output=True, text=True,
         timeout=4, env=environment)
     assert host.returncode == 0, (host.stdout, host.stderr)
@@ -62,14 +62,14 @@ try:
         ['--view-h264', '127.0.0.1', '0', '1', '--codec', 'invalid'],
         ['--view-raw', '127.0.0.1', '0', '1', 'unwanted.ppm'],
     ]:
-        result = subprocess.run([str(build / 'larp-client'), *arguments],
+        result = subprocess.run([str(build / 'cloudy-client'), *arguments],
                                 capture_output=True, text=True, timeout=2, env=environment)
         assert result.returncode != 0 and result.stderr, result
         assert 'Listening:' not in result.stdout, result.stdout
 
-    missing_display = dict(environment, SDL_VIDEO_DRIVER='larp-nonexistent-video-driver')
+    missing_display = dict(environment, SDL_VIDEO_DRIVER='cloudy-nonexistent-video-driver')
     result = subprocess.run(
-        [str(build / 'larp-client'), '--view-raw', '127.0.0.1', '0', '1'],
+        [str(build / 'cloudy-client'), '--view-raw', '127.0.0.1', '0', '1'],
         capture_output=True, text=True, timeout=2, env=missing_display)
     assert result.returncode != 0 and 'SDL:' in result.stderr, result
     assert 'Listening:' not in result.stdout, result.stdout

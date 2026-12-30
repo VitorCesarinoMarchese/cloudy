@@ -21,7 +21,7 @@ def rss(pid):
         return None
 
 with tempfile.TemporaryFile(mode='w+') as output:
-    client = subprocess.Popen([str(build / 'larp-client'), ip, '0', str(seconds + 1)], stdout=output)
+    client = subprocess.Popen([str(build / 'cloudy-client'), ip, '0', str(seconds + 1)], stdout=output)
     host = None
     try:
         deadline = time.monotonic() + 5
@@ -33,7 +33,7 @@ with tempfile.TemporaryFile(mode='w+') as output:
             if client.poll() is not None or time.monotonic() > deadline:
                 raise RuntimeError('client did not start')
             time.sleep(0.01)
-        host = subprocess.Popen([str(build / 'larp-host'), ip, line.split()[-1],
+        host = subprocess.Popen([str(build / 'cloudy-host'), ip, line.split()[-1],
                                  str(seconds * fps), str(size), str(fps)])
         samples = {'host': [], 'client': []}
         start = time.monotonic()

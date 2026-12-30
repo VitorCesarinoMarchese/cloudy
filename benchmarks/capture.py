@@ -44,12 +44,12 @@ def run(build, source_fps, fps, seconds, extra, source_build):
         source = start(source_build / 'pipewire-source', source_fps, seconds + 4)
         node = read_line(source.stdout, 5)
         assert node.startswith('Node: '), node
-        client = start(build / 'larp-client', '--h264', '127.0.0.1', 0, seconds + 3, os.devnull)
+        client = start(build / 'cloudy-client', '--h264', '127.0.0.1', 0, seconds + 3, os.devnull)
         port = read_line(client.stdout, 5)
         assert port.startswith('Listening: '), port
-        host = start(build / 'larp-host', '--h264', '127.0.0.1', port.split()[-1], seconds, fps,
+        host = start(build / 'cloudy-host', '--h264', '127.0.0.1', port.split()[-1], seconds, fps,
                      '--size', '1920x1080', *extra,
-                     env=dict(os.environ, LARP_TEST_PIPEWIRE_NODE=node.split()[-1]))
+                     env=dict(os.environ, CLOUDY_TEST_PIPEWIRE_NODE=node.split()[-1]))
         time.sleep(1)
         before, started = gpu_milliseconds(host.pid), time.monotonic()
         time.sleep(seconds - 2)

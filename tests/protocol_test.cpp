@@ -9,7 +9,7 @@
             throw std::runtime_error(#x);                                                          \
     } while (false)
 int main() {
-    using namespace larp;
+    using namespace cloudy;
     std::array<std::byte, datagram_size> wire{};
     Header h{0x0102030405060708ULL, 0, 2, 42, payload_capacity};
     encode(h, wire);

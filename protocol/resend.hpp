@@ -2,7 +2,7 @@
 #include "protocol/feedback.hpp"
 #include <algorithm>
 #include <vector>
-namespace larp {
+namespace cloudy {
 // Packets first through last of a frame. last may lie past the end, because a receiver that
 // got none of a frame does not know its length.
 struct ResendRange {
@@ -45,4 +45,4 @@ inline std::vector<ResendRange> decode_resend_request(std::span<const std::byte>
     }
     return ranges;
 }
-} // namespace larp
+} // namespace cloudy

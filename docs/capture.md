@@ -15,7 +15,7 @@ ctest --test-dir build-release --output-on-failure
 To build only the transport and receiver, disable capture:
 
 ```sh
-cmake -S . -B build-transport -DCMAKE_BUILD_TYPE=Release -DLARP_CAPTURE=OFF
+cmake -S . -B build-transport -DCMAKE_BUILD_TYPE=Release -DCLOUDY_CAPTURE=OFF
 cmake --build build-transport -j2
 ```
 
@@ -24,7 +24,7 @@ cmake --build build-transport -j2
 Run inside the graphical Wayland session:
 
 ```sh
-./build-release/larp-capture-probe 5 /tmp/larp-capture.ppm
+./build-release/cloudy-capture-probe 5 /tmp/cloudy-capture.ppm
 ```
 
 Select a monitor and confirm sharing in the desktop portal's chooser. Each run starts a new session. Selection times out after 60 seconds. No permission or restore token is persisted. Cancelling, denying access, or closing the session produces an error and releases the application's resources.
@@ -36,20 +36,20 @@ The probe counts captured previews for five seconds after selection and saves th
 On the receiving machine, start a client with its Tailscale address:
 
 ```sh
-./build-release/larp-client --raw 192.0.2.10 5000 120 /tmp/larp-preview.ppm
+./build-release/cloudy-client --raw 192.0.2.10 5000 120 /tmp/cloudy-preview.ppm
 ```
 
 On the capture machine, start the host and select a monitor:
 
 ```sh
-./build-release/larp-host --capture 192.0.2.10 5000 30 5
+./build-release/cloudy-host --capture 192.0.2.10 5000 30 5
 ```
 
 The host runs for 30 seconds after selection and sends at most five previews per second. The client validates the raw-frame header and CRC, then saves the first valid preview as a binary PPM image. Open that image to inspect the captured content. The client does not render a live video window.
 
 The client lifetime includes time spent waiting for host selection. Allow enough time for that selection plus the transfer. Use a fresh client for each host session because endpoint pinning still applies.
 
-Capture host syntax is `larp-host --capture IPv4 PORT SECONDS FPS`. Seconds accepts 1 through 3,600 and FPS accepts 1 through 30. The raw client accepts an optional frame timeout after the output path, from 1 through 1,000 ms. Synthetic host and client commands remain available.
+Capture host syntax is `cloudy-host --capture IPv4 PORT SECONDS FPS`. Seconds accepts 1 through 3,600 and FPS accepts 1 through 30. The raw client accepts an optional frame timeout after the output path, from 1 through 1,000 ms. Synthetic host and client commands remain available.
 
 ## Capture ownership and limits
 
@@ -116,7 +116,7 @@ The stream asks PipeWire not to reconnect. Without that, WirePlumber 0.5.19 kept
 waiting for a new source, so the viewer saw a frozen picture and the host no error.
 
 The test needs a PipeWire session, so CI does not run it. Enable it, and the same test
-with VAAPI encoding, with `-DLARP_TEST_PIPEWIRE=ON`. Changing the resolution of a real
+with VAAPI encoding, with `-DCLOUDY_TEST_PIPEWIRE=ON`. Changing the resolution of a real
 monitor during a stream, and resizing GPU buffers, are untested.
 
 ## Raw-frame envelope

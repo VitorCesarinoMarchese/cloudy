@@ -2,7 +2,7 @@
 #include "codec/h264.hpp"
 #include "common/bitrate.hpp"
 #include "common/runtime.hpp"
-namespace larp {
+namespace cloudy {
 inline CodecBackend take_codec_option(int &argc, char **argv) {
     if (argc >= 3 && std::string_view(argv[argc - 2]) == "--codec") {
         const auto backend = parse_codec_backend(argv[argc - 1]);
@@ -50,4 +50,4 @@ inline EncoderOptions encoder_options(int argc, char **argv, Dimensions default_
     }
     return result;
 }
-} // namespace larp
+} // namespace cloudy

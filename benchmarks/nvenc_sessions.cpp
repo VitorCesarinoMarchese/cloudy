@@ -18,8 +18,8 @@ struct ContextDelete {
 int main(int argc, char **argv) {
     try {
         if (argc < 2 || argc > 3)
-            throw std::invalid_argument("Usage: larp-nvenc-sessions COUNT [hold|drain]");
-        const auto count = larp::number(argv[1], 1, 1000);
+            throw std::invalid_argument("Usage: cloudy-nvenc-sessions COUNT [hold|drain]");
+        const auto count = cloudy::number(argv[1], 1, 1000);
         const std::string_view mode = argc == 3 ? argv[2] : "";
         if (!mode.empty() && mode != "hold" && mode != "drain")
             throw std::invalid_argument("Expected hold or drain");

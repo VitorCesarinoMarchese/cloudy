@@ -6,7 +6,7 @@
         if (!(x))                                                                                  \
             throw std::runtime_error(#x);                                                          \
     } while (false)
-using namespace larp;
+using namespace cloudy;
 namespace {
 struct Wire {
     std::vector<std::vector<std::byte>> packets;

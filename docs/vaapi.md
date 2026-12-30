@@ -5,13 +5,13 @@ screen capture, the picture never passes through the CPU: the compositor renders
 GPU buffer, and the GPU converts, scales, and encodes it.
 
 ```sh
-./build-release/larp-client --view-h264 127.0.0.1 5000 60 --codec vaapi
-./build-release/larp-host --h264 127.0.0.1 5000 30 30 --codec vaapi --adaptive 8000
+./build-release/cloudy-client --view-h264 127.0.0.1 5000 60 --codec vaapi
+./build-release/cloudy-host --h264 127.0.0.1 5000 30 30 --codec vaapi --adaptive 8000
 ```
 
 It needs libva, a driver with H.264 encoding, and FFmpeg with `h264_vaapi`.
 `vainfo` should list `VAEntrypointEncSlice` or `VAEntrypointEncSliceLP` for H.264.
-Decoding also needs `VAEntrypointVLD`. Build with `-DLARP_VAAPI=OFF` to leave the
+Decoding also needs `VAEntrypointVLD`. Build with `-DCLOUDY_VAAPI=OFF` to leave the
 encoder out. Sender and receiver choose their codecs separately.
 
 ## How it works
@@ -37,7 +37,7 @@ picture up to the full rate.
 
 Intel GPUs have two H.264 encoders. The normal one also runs programs on the 3D
 engine, which the desktop and games need. The low-power one runs entirely on the
-video engines, so LARP now tries it first and uses the normal one if the GPU has no
+video engines, so Cloudy now tries it first and uses the normal one if the GPU has no
 other. GPU time per 1920×1080 frame on an i5-1235U, scrolling text at 30 FPS:
 
 | Encoder | 3D engine | Video engine | Color conversion | PSNR at 8,000 kbps | PSNR at 2,000 kbps |
@@ -55,7 +55,7 @@ At fixed quality the low-power encoder can spend more on a smooth, still picture
 ## Decoding
 
 The receiver decodes on the CPU unless it gets `--codec vaapi`. The GPU then decodes
-the picture, and LARP copies it back to memory for the window to upload.
+the picture, and Cloudy copies it back to memory for the window to upload.
 
 1920×1080 on an i5-1235U, offscreen window, synthetic noise requested at 60 FPS. The
 sender could not generate it that fast, so "shown" is out of what arrived in 7 seconds.
@@ -72,7 +72,7 @@ CPU time is the receiver's whole process:
 
 So use it for streams from a GPU encoder or with a high bitrate. A small software
 stream is cheaper on the CPU, which is why the CPU stays the default. These are single
-runs; repeat them with `larp-client --view-h264` and `larp-host --h264-synthetic`.
+runs; repeat them with `cloudy-client --view-h264` and `cloudy-host --h264-synthetic`.
 
 ## Entropy coding
 
@@ -114,7 +114,7 @@ With `--adaptive` the stream uses CABAC, which costs the CPU decoder more:
 ## Tests
 
 ```sh
-cmake -S . -B build-release -DLARP_TEST_VAAPI=ON
+cmake -S . -B build-release -DCLOUDY_TEST_VAAPI=ON
 cmake --build build-release -j2
 ctest --test-dir build-release -L vaapi --output-on-failure
 ```

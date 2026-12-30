@@ -1,11 +1,11 @@
 [package]
-name = "larp-app"
+name = "cloudy-app"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.95"
 license = "MIT"
 publish = false
-description = "Share a screen with a friend over L.A.R.P."
+description = "Share a screen with a friend over Cloudy"
 
 [dependencies]
 base64 = "0.23.1"
@@ -13,7 +13,7 @@ crc32fast = "1.5.6"
 eframe = { version = "0.38", default-features = false, features = ["glow", "wayland", "x11", "default_fonts", "clipboard", "links"] }
 
 [[bin]]
-name = "larp"
+name = "cloudy"
 path = "src/main.rs"
 
 [lints.rust]

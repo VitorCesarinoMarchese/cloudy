@@ -5,7 +5,7 @@
 #include <gio/gunixfdlist.h>
 #include <stdexcept>
 #include <thread>
-namespace larp {
+namespace cloudy {
 namespace {
 constexpr auto destination = "org.freedesktop.portal.Desktop";
 constexpr auto desktop = "/org/freedesktop/portal/desktop";
@@ -134,10 +134,11 @@ struct PortalSession::Impl {
         GVariantBuilder options;
         g_variant_builder_init(&options, G_VARIANT_TYPE_VARDICT);
         g_variant_builder_add(&options, "{sv}", "handle_token",
-                              g_variant_new_string("larp_create"));
+                              g_variant_new_string("cloudy_create"));
         g_variant_builder_add(&options, "{sv}", "session_handle_token",
-                              g_variant_new_string("larp_session"));
-        auto created = request("CreateSession", "larp_create", g_variant_new("(a{sv})", &options));
+                              g_variant_new_string("cloudy_session"));
+        auto created =
+            request("CreateSession", "cloudy_create", g_variant_new("(a{sv})", &options));
         const char *path = nullptr;
         if (!g_variant_lookup(created.get(), "session_handle", "&s", &path) ||
             !g_variant_is_object_path(path))
@@ -152,14 +153,15 @@ struct PortalSession::Impl {
             this, nullptr);
         g_variant_builder_init(&options, G_VARIANT_TYPE_VARDICT);
         g_variant_builder_add(&options, "{sv}", "handle_token",
-                              g_variant_new_string("larp_select"));
+                              g_variant_new_string("cloudy_select"));
         g_variant_builder_add(&options, "{sv}", "types", g_variant_new_uint32(1));
         g_variant_builder_add(&options, "{sv}", "multiple", g_variant_new_boolean(FALSE));
-        request("SelectSources", "larp_select",
+        request("SelectSources", "cloudy_select",
                 g_variant_new("(oa{sv})", session.c_str(), &options));
         g_variant_builder_init(&options, G_VARIANT_TYPE_VARDICT);
-        g_variant_builder_add(&options, "{sv}", "handle_token", g_variant_new_string("larp_start"));
-        auto started = request("Start", "larp_start",
+        g_variant_builder_add(&options, "{sv}", "handle_token",
+                              g_variant_new_string("cloudy_start"));
+        auto started = request("Start", "cloudy_start",
                                g_variant_new("(osa{sv})", session.c_str(), "", &options));
         auto streams =
             own(g_variant_lookup_value(started.get(), "streams", G_VARIANT_TYPE("a(ua{sv})")));
@@ -210,4 +212,4 @@ bool PortalSession::closed() {
     }
     return impl_->is_closed || g_dbus_connection_is_closed(impl_->bus.get());
 }
-} // namespace larp
+} // namespace cloudy

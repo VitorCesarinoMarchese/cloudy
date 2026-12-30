@@ -1,9 +1,9 @@
 [Desktop Entry]
 Type=Application
-Name=LARP
+Name=Cloudy
 Comment=Share your screen with a friend
-Exec=larp
-Icon=larp
+Exec=cloudy
+Icon=cloudy
 Categories=Network;RemoteAccess;
 Terminal=false
-StartupWMClass=larp
+StartupWMClass=cloudy

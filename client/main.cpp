@@ -9,7 +9,7 @@
 #include "transport/resend_buffer.hpp"
 #include "transport/session.hpp"
 #include "render/frame_pipe.hpp"
-#ifdef LARP_RENDER
+#ifdef CLOUDY_RENDER
 #include "render/window.hpp"
 #endif
 #include <array>
@@ -20,28 +20,28 @@
 #include <vector>
 int main(int argc, char **argv) {
     try {
-        larp::take_stop_on_eof(argc, argv);
-        const auto network = larp::take_network_options(argc, argv, larp::SessionRole::receiver);
+        cloudy::take_stop_on_eof(argc, argv);
+        const auto network = cloudy::take_network_options(argc, argv, cloudy::SessionRole::receiver);
         const std::string_view mode = argc > 1 ? argv[1] : "";
         const bool pipe_mode = mode == "--pipe-h264";
         const bool window_mode = mode == "--view-h264" || mode == "--view-raw";
         const bool view_mode = window_mode || pipe_mode;
         const bool h264_mode = mode == "--h264" || mode == "--view-h264" || pipe_mode;
         const auto backend =
-            h264_mode ? larp::take_codec_option(argc, argv) : larp::CodecBackend::software;
+            h264_mode ? cloudy::take_codec_option(argc, argv) : cloudy::CodecBackend::software;
         const bool raw_mode = h264_mode || mode == "--raw" || mode == "--view-raw";
         const int required = raw_mode ? (view_mode ? 5 : 6) : 4;
         if (argc != required && argc != required + 1) {
-            std::cerr << "Usage: larp-client BIND_IPv4 PORT SECONDS [FRAME_TIMEOUT_MS]\n"
-                         "       larp-client --raw|--h264 BIND_IPv4 PORT SECONDS OUTPUT.ppm "
+            std::cerr << "Usage: cloudy-client BIND_IPv4 PORT SECONDS [FRAME_TIMEOUT_MS]\n"
+                         "       cloudy-client --raw|--h264 BIND_IPv4 PORT SECONDS OUTPUT.ppm "
                          "[FRAME_TIMEOUT_MS] [--codec software|nvidia|vaapi]\n"
-                         "       larp-client --view-raw|--view-h264|--pipe-h264 BIND_IPv4 PORT SECONDS "
+                         "       cloudy-client --view-raw|--view-h264|--pipe-h264 BIND_IPv4 PORT SECONDS "
                          "[FRAME_TIMEOUT_MS] [--codec software|nvidia|vaapi]\n"
                          "       Secure modes also require --key-file PATH --peer IPv4\n"
                          "       With --connect instead of --peer, the address is the host's\n";
             return 1;
         }
-        using namespace larp;
+        using namespace cloudy;
         const int offset = raw_mode ? 1 : 0;
         const auto local = Endpoint::parse(
             argv[1 + offset], static_cast<std::uint16_t>(number(argv[2 + offset], 0, 65535)));
@@ -54,12 +54,12 @@ int main(int argc, char **argv) {
             std::cout.rdbuf(std::cerr.rdbuf()); // Standard output carries only pictures.
             pipe = std::make_unique<FramePipe>();
         }
-#ifdef LARP_RENDER
+#ifdef CLOUDY_RENDER
         auto window = window_mode ? std::make_unique<VideoWindow>() : nullptr;
         std::uint64_t window_time = 0;
 #else
         if (window_mode)
-            throw std::runtime_error("live preview requires a build with LARP_RENDER=ON");
+            throw std::runtime_error("live preview requires a build with CLOUDY_RENDER=ON");
 #endif
         SessionSocket socket(network.local(local, SessionRole::receiver), SessionRole::receiver, network);
         if (network.viewer_connects)
@@ -181,7 +181,7 @@ int main(int argc, char **argv) {
                         pipe->present(*video);
                         ++presented;
                     }
-#ifdef LARP_RENDER
+#ifdef CLOUDY_RENDER
                     if (window && (raw || video)) {
                         const auto before = now_us();
                         if (video)
@@ -219,12 +219,12 @@ int main(int argc, char **argv) {
         std::cout << "Listening: " << socket.local_endpoint().port << std::endl;
         if (decoder)
             std::cout << "Decoder: " << decoder->name() << '\n' << std::flush;
-#ifdef LARP_RENDER
+#ifdef CLOUDY_RENDER
         if (window)
             std::cout << "Display: SDL3 " << window->renderer() << '\n' << std::flush;
 #endif
         while (now_us() - start < std::uint64_t(seconds) * 1000000) {
-#ifdef LARP_RENDER
+#ifdef CLOUDY_RENDER
             // Not once per packet: a 1080p stream brings hundreds of packets a second.
             if (window && now_us() - window_time >= 8000) {
                 window_time = now_us();

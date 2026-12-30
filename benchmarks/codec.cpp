@@ -4,10 +4,10 @@
 #include <vector>
 int main(int argc, char **argv) {
     try {
-        using namespace larp;
+        using namespace cloudy;
         if (argc != 2 && argc != 4)
             throw std::invalid_argument(
-                "Usage: larp-codec-bench FRAMES [ENCODER DECODER], software, nvidia or vaapi");
+                "Usage: cloudy-codec-bench FRAMES [ENCODER DECODER], software, nvidia or vaapi");
         const auto frames = number(argv[1], 1, 1000000);
         H264Encoder encoder(320, 180, 30,
                             argc == 4 ? parse_codec_backend(argv[2]) : CodecBackend::software);

@@ -15,7 +15,7 @@ extern "C" {
 #include <drm_fourcc.h>
 #include <stdexcept>
 #include <string>
-namespace larp {
+namespace cloudy {
 namespace {
 void check(int result) {
     if (result < 0) {
@@ -30,7 +30,7 @@ template <class Function> Function egl_function(const char *name) {
         throw std::runtime_error(std::string("EGL lacks ") + name);
     return result;
 }
-// The few parts of CUDA's stable interface that are needed, so that building LARP does not
+// The few parts of CUDA's stable interface that are needed, so that building Cloudy does not
 // need NVIDIA's toolkit. The library comes with the driver.
 struct CudaCopy {
     std::size_t from_x = 0, from_y = 0;
@@ -379,4 +379,4 @@ std::vector<std::uint64_t> nvidia_import_modifiers(AVBufferRef *device) try {
 } catch (const std::runtime_error &) {
     return {};
 }
-} // namespace larp
+} // namespace cloudy

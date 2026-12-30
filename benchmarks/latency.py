@@ -26,7 +26,7 @@ def percentile(values, fraction):
 
 
 def run(build, size, frames, fps, extra, warmup):
-    client = subprocess.Popen([str(build / 'larp-client'), '--h264', '127.0.0.1', '0',
+    client = subprocess.Popen([str(build / 'cloudy-client'), '--h264', '127.0.0.1', '0',
                                str(frames // fps + 4), os.devnull],
                               stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
     host = None
@@ -41,7 +41,7 @@ def run(build, size, frames, fps, extra, warmup):
             front.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4 << 20)
             back.connect(receiver)
             host = subprocess.Popen(
-                [str(build / 'larp-host'), '--h264-synthetic', '127.0.0.1',
+                [str(build / 'cloudy-host'), '--h264-synthetic', '127.0.0.1',
                  str(front.getsockname()[1]), str(frames), str(fps), '--size', size, *extra],
                 stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
             sender = None
@@ -53,7 +53,7 @@ def run(build, size, frames, fps, extra, warmup):
                     data, sender = front.recvfrom(2048)
                     now = time.monotonic_ns() // 1000
                     back.send(data)
-                    if len(data) < MEDIA.size or data[:4] != b'LARP':
+                    if len(data) < MEDIA.size or data[:4] != b'Cloudy':
                         continue
                     _, _, frame, _, count, stamp, _ = MEDIA.unpack_from(data)
                     first, received = seen.setdefault(frame, [now, 0])

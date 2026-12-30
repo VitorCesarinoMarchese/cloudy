@@ -7,7 +7,7 @@
             throw std::runtime_error(#x);                                                          \
     } while (false)
 int main() {
-    using namespace larp;
+    using namespace cloudy;
     std::array<std::byte, 32> frame{};
     for (std::size_t i = 20; i < frame.size(); ++i)
         frame[i] = std::byte(i);

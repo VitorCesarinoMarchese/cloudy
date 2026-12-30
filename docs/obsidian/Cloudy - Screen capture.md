@@ -1,6 +1,6 @@
 ---
 tags:
-  - larp
+  - cloudy
   - technical-study
 project: ../..
 reviewed: 2026-10-01
@@ -34,13 +34,13 @@ Before conversion, the callback checks data blocks, offsets, sizes, positive str
 
 Raw mode adds a 20-byte `LRGB` envelope to the RGB bytes. It includes version and format, width, height, and CRC32. A 320 by 180 RGB picture occupies 172,800 pixel bytes before that header.
 
-H.264 mode passes RGB to the encoder described in [LARP - H264 codec and recovery](LARP%20-%20H264%20codec%20and%20recovery.md). A dimensions change replaces the encoder, so allocation and initialization at that moment differ from steady-state frame work.
+H.264 mode passes RGB to the encoder described in [Cloudy - H264 codec and recovery](Cloudy%20-%20H264%20codec%20and%20recovery.md). A dimensions change replaces the encoder, so allocation and initialization at that moment differ from steady-state frame work.
 
 Both modes use the same UDP transport. The transport's 4 MiB ceiling still applies even though raw media validation allows dimensions up to 4096 by 2160.
 
 ## The PipeWire context leak fix
 
-The recorded capture investigation found leak reports from PipeWire's unused realtime module. The fix sets the context property `module.rt=false` before context creation. LARP drives a non-realtime loop, so the module was unnecessary for this implementation.
+The recorded capture investigation found leak reports from PipeWire's unused realtime module. The fix sets the context property `module.rt=false` before context creation. Cloudy drives a non-realtime loop, so the module was unnecessary for this implementation.
 
 This is a context-local setting. It does not disable realtime behavior globally or reconfigure the desktop's PipeWire daemon. `pipewire_context_test.cpp` exercises the construction path without requiring the screen chooser.
 

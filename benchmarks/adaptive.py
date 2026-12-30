@@ -43,7 +43,7 @@ def stop(process):
 def run(build, desktop, bind='127.0.0.1', remote=None, remote_build=None):
     frames = 360 if remote else 240
     outage_start, outage_end = (210, 270) if remote else (150, 210)
-    with tempfile.TemporaryDirectory(prefix='larp-adaptive-') as temporary:
+    with tempfile.TemporaryDirectory(prefix='cloudy-adaptive-') as temporary:
         directory = pathlib.Path(temporary)
         client_path, host_path = directory / 'client.log', directory / 'host.log'
         with client_path.open('w') as client_log, host_path.open('w') as host_log, \
@@ -51,7 +51,7 @@ def run(build, desktop, bind='127.0.0.1', remote=None, remote_build=None):
             proxy.bind((bind, 0))
             proxy.settimeout(0.005)
             mode = ['--view-h264'] if desktop else ['--h264']
-            command = [str(build / 'larp-client'), *mode, '127.0.0.1', '0',
+            command = [str(build / 'cloudy-client'), *mode, '127.0.0.1', '0',
                        '18' if remote else '11']
             if not desktop:
                 command.append(str(directory / 'decoded.ppm'))
@@ -69,7 +69,7 @@ def run(build, desktop, bind='127.0.0.1', remote=None, remote_build=None):
                     time.sleep(0.01)
                 receiver = ('127.0.0.1', int(ready[1]))
                 sender_build = pathlib.Path(remote_build) if remote else build
-                command = [str(sender_build / 'larp-host'), '--h264-synthetic', bind,
+                command = [str(sender_build / 'cloudy-host'), '--h264-synthetic', bind,
                            str(proxy.getsockname()[1]), str(frames), '30', '--adaptive', '2000']
                 if remote:
                     command = ['ssh', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=5',

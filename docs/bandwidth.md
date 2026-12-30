@@ -5,7 +5,7 @@ UDP proxy. It tests how the sender responds when capacity changes, including
 startup bursts that a packet-loss-only test cannot expose.
 
 ```sh
-python3 benchmarks/bandwidth.py build-resume --output /tmp/larp-bandwidth.json
+python3 benchmarks/bandwidth.py build-resume --output /tmp/cloudy-bandwidth.json
 ```
 
 The receiver runs without a window. The default scenario lasts about 21 seconds,
@@ -136,9 +136,9 @@ shutdown margin:
 
 ```sh
 python3 benchmarks/bandwidth.py build-resume --cycles 4 \
-  --max-rss-growth-kib 8192 --output /tmp/larp-soak.json
+  --max-rss-growth-kib 8192 --output /tmp/cloudy-soak.json
 python3 benchmarks/bandwidth.py build-resume --cycles 4 --cpu-load \
-  --max-rss-growth-kib 8192 --output /tmp/larp-soak-cpu.json
+  --max-rss-growth-kib 8192 --output /tmp/cloudy-soak-cpu.json
 ```
 
 `--cycles` accepts 1 through 30. The same settling, recovery, queue, and corruption
@@ -167,7 +167,7 @@ leak diagnostics separately:
 
 ```sh
 ASAN_OPTIONS=detect_leaks=1 python3 benchmarks/bandwidth.py \
-  build-resume-sanitize --cycles 4 --cpu-load --output /tmp/larp-soak-sanitize.json
+  build-resume-sanitize --cycles 4 --cpu-load --output /tmp/cloudy-soak-sanitize.json
 ```
 
 ### Sustained measurements on 2026-09-24

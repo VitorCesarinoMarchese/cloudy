@@ -10,7 +10,7 @@
 #include <fcntl.h>
 #include <unistd.h>
 #endif
-namespace larp {
+namespace cloudy {
 namespace {
 constexpr std::uint32_t magic = 0x4c564944; // LVID
 bool write_all(const std::uint8_t *data, std::size_t size) {
@@ -90,4 +90,4 @@ void FramePipe::write_frames() {
             return; // The reader is gone.
     }
 }
-} // namespace larp
+} // namespace cloudy

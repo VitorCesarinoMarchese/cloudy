@@ -8,7 +8,7 @@
             throw std::runtime_error(#x);                                                          \
     } while (false)
 int main() {
-    using namespace larp;
+    using namespace cloudy;
     UdpSocket receiver(Endpoint::parse("127.0.0.1", 0));
     UdpSocket sender(Endpoint::parse("127.0.0.1", 0));
     std::vector<std::byte> frame(payload_capacity * 4, std::byte{42});

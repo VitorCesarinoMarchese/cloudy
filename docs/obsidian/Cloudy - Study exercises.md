@@ -1,6 +1,6 @@
 ---
 tags:
-  - larp
+  - cloudy
   - technical-study
 project: ../..
 reviewed: 2026-10-03
@@ -15,9 +15,9 @@ Use these exercises to connect the explanations to observable behavior. Commands
 This configuration needs a C++23 compiler, CMake 3.25 or newer, FFmpeg development libraries, libx264 support, and Python for subprocess tests. It omits desktop capture, live rendering, and GPU tests so you can study transport and software media without opening a chooser or window.
 
 ```sh
-cmake -S . -B /tmp/larp-study-build -DCMAKE_BUILD_TYPE=Release -DLARP_CAPTURE=OFF -DLARP_RENDER=OFF -DLARP_TEST_NVIDIA=OFF
-cmake --build /tmp/larp-study-build -j2
-ctest --test-dir /tmp/larp-study-build --output-on-failure
+cmake -S . -B /tmp/cloudy-study-build -DCMAKE_BUILD_TYPE=Release -DCLOUDY_CAPTURE=OFF -DCLOUDY_RENDER=OFF -DCLOUDY_TEST_NVIDIA=OFF
+cmake --build /tmp/cloudy-study-build -j2
+ctest --test-dir /tmp/cloudy-study-build --output-on-failure
 ```
 
 A successful suite reports passing configured tests. The number depends on build options and the checkout. FFmpeg remains required even when capture and rendering are disabled.
@@ -27,33 +27,33 @@ A successful suite reports passing configured tests. The number depends on build
 Start a fresh receiver in one terminal:
 
 ```sh
-/tmp/larp-study-build/larp-client 127.0.0.1 5000 12
+/tmp/cloudy-study-build/cloudy-client 127.0.0.1 5000 12
 ```
 
 After it prints `Listening`, start the sender in another terminal:
 
 ```sh
-/tmp/larp-study-build/larp-host 127.0.0.1 5000 600 16384 60
+/tmp/cloudy-study-build/cloudy-host 127.0.0.1 5000 600 16384 60
 ```
 
 Each frame needs `ceil(16384 / 1166) = 15` packets. The sender therefore reports 9,000 packets for 600 frames. On an unloaded loopback connection, expect `Validated: 600` and `Corrupt: 0`. Delivery can still depend on scheduling and socket pressure.
 
 Explain why final interval FPS may be zero even after all frames arrive. Then find the code that generates `(frame_id + offset) mod 256` and the code that checks it.
 
-Read [LARP - UDP protocol and reassembly](LARP%20-%20UDP%20protocol%20and%20reassembly.md) if the packet count or counters are unclear.
+Read [Cloudy - UDP protocol and reassembly](Cloudy%20-%20UDP%20protocol%20and%20reassembly.md) if the packet count or counters are unclear.
 
 ## Decode video without desktop capture
 
 Use a fresh receiver:
 
 ```sh
-/tmp/larp-study-build/larp-client --h264 127.0.0.1 5000 12 /tmp/larp-study.ppm
+/tmp/cloudy-study-build/cloudy-client --h264 127.0.0.1 5000 12 /tmp/cloudy-study.ppm
 ```
 
 Start this host after `Listening`:
 
 ```sh
-/tmp/larp-study-build/larp-host --h264-synthetic 127.0.0.1 5000 300 30
+/tmp/cloudy-study-build/cloudy-host --h264-synthetic 127.0.0.1 5000 300 30
 ```
 
 The receiver saves the first valid decoded picture as a 320 by 180 P6 PPM snapshot. It continues decoding and counting later frames without replacing that file.
@@ -65,7 +65,7 @@ Follow one picture through `H264Encoder::encode`, `send_frame`, `Reassembler::ac
 Run the focused tests:
 
 ```sh
-ctest --test-dir /tmp/larp-study-build -R '^(protocol|reassembly|loss|h264|h264-loss|h264-client)$' --output-on-failure
+ctest --test-dir /tmp/cloudy-study-build -R '^(protocol|reassembly|loss|h264|h264-loss|h264-client)$' --output-on-failure
 ```
 
 Open `tests/loss_test.cpp` and `tests/h264_loss.py`. Identify one example each of packet reorder, an omitted fragment, stale arrival, corrupted media, and subsequent recovery.
@@ -77,38 +77,38 @@ Predict which scenario increases `Invalid`, `Dropped`, `Skipped`, or `Corrupt`. 
 Start a fresh H.264 receiver with enough time for the stream:
 
 ```sh
-/tmp/larp-study-build/larp-client --h264 127.0.0.1 5000 12 /tmp/larp-study-adaptive.ppm
+/tmp/cloudy-study-build/cloudy-client --h264 127.0.0.1 5000 12 /tmp/cloudy-study-adaptive.ppm
 ```
 
 Start an adaptive host:
 
 ```sh
-/tmp/larp-study-build/larp-host --h264-synthetic 127.0.0.1 5000 300 30 --adaptive 2000
+/tmp/cloudy-study-build/cloudy-host --h264-synthetic 127.0.0.1 5000 300 30 --adaptive 2000
 ```
 
 Look for sender reports containing `Feedback`, `RTT us`, `Target kbps`, and feedback age. Then run the controlled capacity benchmark:
 
 ```sh
-python3 benchmarks/bandwidth.py /tmp/larp-study-build --output /tmp/larp-study-bandwidth.json
+python3 benchmarks/bandwidth.py /tmp/cloudy-study-build --output /tmp/cloudy-study-bandwidth.json
 ```
 
 Inspect the JSON samples and process logs. Find the capacity reduction and recovery, then compare target bitrate with delivered wire bitrate. They need not match because target controls encoded video while wire rate includes headers, probes, and actual encoded output.
 
 The benchmark should pass its startup, settling, recovery, queue, and decoding checks. Its default scenario sends 480 frames through a modeled link. It does not test a physical Tailscale route.
 
-Read [LARP - Adaptive bitrate and pacing](LARP%20-%20Adaptive%20bitrate%20and%20pacing.md) alongside `tests/rate_control_test.cpp`. Locate how tests supply synthetic time instead of sleeping.
+Read [Cloudy - Adaptive bitrate and pacing](Cloudy%20-%20Adaptive%20bitrate%20and%20pacing.md) alongside `tests/rate_control_test.cpp`. Locate how tests supply synthetic time instead of sleeping.
 
 ## Verify authenticated recovery without unlocking the screen
 
 The study build above has rendering and capture disabled. Run the production session check:
 
 ```sh
-ctest --test-dir /tmp/larp-study-build -R secure-sessions --output-on-failure
+ctest --test-dir /tmp/cloudy-study-build -R secure-sessions --output-on-failure
 ```
 
 It uses decoded snapshots in this build. Rendering-enabled builds use SDL dummy displays. The fixture checks tampering, duplicate and retired-session replay, wrong keys and peers, key-file validation, sender and receiver restarts, and a complete bidirectional outage. It also checks that the synthetic-byte sender services heartbeats between one-second frame intervals.
 
-Read `transport/session.cpp`, `tests/secure_sessions.py`, and [LARP - Session security and recovery](LARP%20-%20Session%20security%20and%20recovery.md). Locate why the replay window advances only after authentication, and why fresh feedback counters are accepted after a session change but rejected within the previous generation.
+Read `transport/session.cpp`, `tests/secure_sessions.py`, and [Cloudy - Session security and recovery](Cloudy%20-%20Session%20security%20and%20recovery.md). Locate why the replay window advances only after authentication, and why fresh feedback counters are accepted after a session change but rejected within the previous generation.
 
 ## Questions to answer without the notes
 
@@ -142,4 +142,4 @@ Inspect implementation commit `a8fd3be` and compare its adaptive and session cha
 
 Sources: [CMake targets](../../CMakeLists.txt), [loss tests](../../tests/loss_test.cpp), [H.264 recovery scenarios](../../tests/h264_loss.py), [controller tests](../../tests/rate_control_test.cpp), [bandwidth benchmark](../../benchmarks/bandwidth.py).
 
-Return to [LARP - Study map](LARP%20-%20Study%20map.md).
+Return to [Cloudy - Study map](Cloudy%20-%20Study%20map.md).

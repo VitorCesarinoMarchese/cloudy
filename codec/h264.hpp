@@ -8,7 +8,7 @@
 #include <span>
 #include <string_view>
 #include <vector>
-namespace larp {
+namespace cloudy {
 enum class CodecBackend { software, nvidia, vaapi };
 CodecBackend parse_codec_backend(std::string_view name);
 inline constexpr std::size_t h264_capacity = 2 * 1024 * 1024;
@@ -61,4 +61,4 @@ class H264Decoder {
 // DRM format modifiers of the 32-bit GPU buffers that this backend can encode directly.
 std::vector<std::uint64_t> importable_modifiers(CodecBackend backend);
 bool is_dependent_frame(std::span<const std::byte> encoded);
-} // namespace larp
+} // namespace cloudy

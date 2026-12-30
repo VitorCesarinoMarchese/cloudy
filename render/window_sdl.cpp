@@ -4,7 +4,7 @@
 #include <cmath>
 #include <stdexcept>
 #include <string>
-namespace larp {
+namespace cloudy {
 namespace {
 void check(bool success) {
     if (!success)
@@ -48,7 +48,7 @@ struct VideoWindow::Impl {
     bool open = true;
 
     Impl()
-        : window(SDL_CreateWindow("L.A.R.P. live preview", 960, 540,
+        : window(SDL_CreateWindow("Cloudy live preview", 960, 540,
                                   SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY)) {
         check(window != nullptr);
         renderer.reset(SDL_CreateRenderer(window.get(), nullptr));
@@ -146,4 +146,4 @@ std::string_view VideoWindow::renderer() const {
     const char *name = SDL_GetRendererName(impl_->renderer.get());
     return name ? name : "unknown renderer";
 }
-} // namespace larp
+} // namespace cloudy

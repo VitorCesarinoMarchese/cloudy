@@ -9,7 +9,7 @@
 #include <cerrno>
 #include <unistd.h>
 #endif
-namespace larp {
+namespace cloudy {
 // With --stop-on-eof, the program ends when its standard input closes. A parent that keeps
 // that pipe open then takes the stream down with it, even if the parent crashes.
 inline void take_stop_on_eof(int &argc, char **argv) {
@@ -35,4 +35,4 @@ inline void take_stop_on_eof(int &argc, char **argv) {
         std::_Exit(0);
     }).detach();
 }
-} // namespace larp
+} // namespace cloudy

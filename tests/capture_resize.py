@@ -28,12 +28,12 @@ def stream(source_seconds, *resize):
         source = start(build / 'pipewire-source', 60, source_seconds, *resize)
         node = read_line(source.stdout, 5)
         assert node.startswith('Node: '), node
-        client = start(build / 'larp-client', '--h264', '127.0.0.1', 0, SECONDS + 2, os.devnull)
+        client = start(build / 'cloudy-client', '--h264', '127.0.0.1', 0, SECONDS + 2, os.devnull)
         port = read_line(client.stdout, 5)
         assert port.startswith('Listening: '), port
-        host = start(build / 'larp-host', '--h264', '127.0.0.1', port.split()[-1], SECONDS, 30,
+        host = start(build / 'cloudy-host', '--h264', '127.0.0.1', port.split()[-1], SECONDS, 30,
                      '--adaptive', 8000, '--codec', codec,
-                     env=dict(os.environ, LARP_TEST_PIPEWIRE_NODE=node.split()[-1]))
+                     env=dict(os.environ, CLOUDY_TEST_PIPEWIRE_NODE=node.split()[-1]))
         sent = host.communicate(timeout=SECONDS + 10)[0]
         received = client.communicate(timeout=10)[0]
         return host.returncode, sent, client.returncode, received
@@ -48,7 +48,7 @@ def last(label, text):
     return int(re.findall(rf'\b{label}: (\d+)', text)[-1])
 
 
-# Smaller, larger than LARP streams, another shape, and changes faster than frames settle.
+# Smaller, larger than Cloudy streams, another shape, and changes faster than frames settle.
 CHANGES = [(1280, 720, 400), (2560, 1440, 400), (1080, 1920, 400), (1279, 719, 60)]
 
 

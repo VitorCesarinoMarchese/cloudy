@@ -6,7 +6,7 @@
 #include <array>
 #include <stdexcept>
 #include <thread>
-namespace larp {
+namespace cloudy {
 inline std::uint32_t packets_in(std::size_t frame_size) {
     return static_cast<std::uint32_t>((frame_size + payload_capacity - 1) / payload_capacity);
 }
@@ -50,4 +50,4 @@ send_frame(Socket &socket, const Endpoint &destination, std::span<const std::byt
     }
     return count;
 }
-} // namespace larp
+} // namespace cloudy

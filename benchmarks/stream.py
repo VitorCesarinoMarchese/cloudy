@@ -33,7 +33,7 @@ def run(build, size, frames, fps, extra, view):
     seconds = frames // fps + 3
     mode = (['--view-h264', '127.0.0.1', '0', str(seconds)] if view else
             ['--h264', '127.0.0.1', '0', str(seconds), os.devnull])
-    client = subprocess.Popen([str(build / 'larp-client'), *mode], stdout=subprocess.PIPE,
+    client = subprocess.Popen([str(build / 'cloudy-client'), *mode], stdout=subprocess.PIPE,
                               stderr=subprocess.DEVNULL, text=True)
     host = None
     try:
@@ -41,7 +41,7 @@ def run(build, size, frames, fps, extra, view):
         assert line.startswith('Listening: '), line
         started = time.monotonic()
         host = subprocess.Popen(
-            [str(build / 'larp-host'), '--h264-synthetic', '127.0.0.1', line.split()[-1],
+            [str(build / 'cloudy-host'), '--h264-synthetic', '127.0.0.1', line.split()[-1],
              str(frames), str(fps), '--size', size, *extra],
             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
         sent, host_cpu, host_rss = finish(host)

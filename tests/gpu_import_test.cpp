@@ -144,7 +144,7 @@ std::uint8_t text(std::uint32_t x, std::uint32_t y) {
 }
 // Small buffers once made the rate control blur a stream for good.
 void stays_sharp(unsigned fps, std::uint32_t bitrate, double least_psnr) {
-    using namespace larp;
+    using namespace cloudy;
     H264Encoder encoder(width, height, fps, CodecBackend::vaapi, bitrate, FrameCoding::inter);
     H264Decoder decoder;
     std::vector<std::byte> source(std::size_t(width) * height * 4), encoded(h264_capacity),
@@ -174,7 +174,7 @@ void stays_sharp(unsigned fps, std::uint32_t bitrate, double least_psnr) {
 }
 } // namespace
 int main(int argc, char **argv) {
-    using namespace larp;
+    using namespace cloudy;
     const auto backend = parse_codec_backend(argc > 1 ? argv[1] : "vaapi");
     const Descriptor card{open("/dev/dri/renderD128", O_RDWR | O_CLOEXEC)};
     CHECK(card.fd >= 0);

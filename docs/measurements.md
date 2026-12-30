@@ -13,7 +13,7 @@ The own-address run used `198.51.100.10`. Traffic to the machine's own address d
 
 The protocol, reassembly, UDP socket, and subprocess integration tests passed with AddressSanitizer and UndefinedBehaviorSanitizer. The tests include 10,000 repeated frame assemblies and 10,000 random malformed datagrams. The integration test verifies content corruption detection, packet loss, expiry, reordered packets, duplicates, oversized datagrams, and endpoint isolation.
 
-Tests preceded each major implementation. Initial builds failed on missing protocol, reassembly, and socket headers. The application test failed because `larp-client` did not exist. After implementation, those checks passed. These initial failures were compile or startup failures, not runtime failures in stub implementations.
+Tests preceded each major implementation. Initial builds failed on missing protocol, reassembly, and socket headers. The application test failed because `cloudy-client` did not exist. After implementation, those checks passed. These initial failures were compile or startup failures, not runtime failures in stub implementations.
 
 The benchmark does not measure glass-to-glass latency, one-way network latency, CPU utilization, or saturation throughput. It measures application datagram throughput and process RSS at the selected workload. No optimization claim follows from this baseline.
 

@@ -1,16 +1,16 @@
 ---
 aliases:
+  - Cloudy
   - LARP
-  - L.A.R.P.
 tags:
-  - larp
+  - cloudy
   - project
 updated: 2026-10-03
 ---
 
-# L.A.R.P. documentation
+# Cloudy documentation
 
-L.A.R.P. streams synthetic frames and Linux PipeWire screen previews over
+Cloudy streams synthetic frames and Linux PipeWire screen previews over
 Tailscale. It supports software H.264, live rendering, adaptive bitrate, and
 optional encrypted sessions with process restart and network recovery.
 
@@ -76,7 +76,7 @@ PipeWire checks were completed with an unlocked desktop.
 Milestone 5 is closed with a known driver leak; recheck it on new NVIDIA drivers.
 The current NVIDIA 615.71.09 installation fails all five hardware sanitizer
 tests. A standalone CUDA initialization probe reproduces a 183-byte leak
-outside L.A.R.P.'s codec implementation. Driver profiles and sanitizer checks
+outside Cloudy's codec implementation. Driver profiles and sanitizer checks
 were left unchanged. See [[nvidia|NVIDIA implementation]],
 [[nvidia-leak-investigation|Isolated reproductions]], and
 [[nvidia-bug-report|Unsubmitted NVIDIA report draft]].

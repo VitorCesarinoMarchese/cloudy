@@ -27,11 +27,11 @@ seconds = math.ceil(args.frames / args.fps) + (10 if args.remote else 3)
 if seconds > 86400:
     parser.error('run must fit the client duration limit of 86400 seconds')
 
-with tempfile.TemporaryDirectory(prefix='larp-render-') as temporary:
+with tempfile.TemporaryDirectory(prefix='cloudy-render-') as temporary:
     path = pathlib.Path(temporary)
     with (path / 'client.log').open('w+') as client_log, (path / 'host.log').open('w+') as host_log:
         client = subprocess.Popen(
-            [str(build / 'larp-client'), '--view-h264', args.bind, '0', str(seconds)],
+            [str(build / 'cloudy-client'), '--view-h264', args.bind, '0', str(seconds)],
             stdout=client_log, stderr=subprocess.STDOUT)
         host = None
         try:
@@ -46,7 +46,7 @@ with tempfile.TemporaryDirectory(prefix='larp-render-') as temporary:
                 time.sleep(0.02)
             print(f'Window process: {client.pid}', flush=True)
             sender_build = pathlib.Path(args.remote_build) if args.remote else build
-            command = [str(sender_build / 'larp-host'), '--h264-synthetic', args.bind, ready[1],
+            command = [str(sender_build / 'cloudy-host'), '--h264-synthetic', args.bind, ready[1],
                        str(args.frames), str(args.fps)]
             if args.remote:
                 command = ['ssh', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=5',

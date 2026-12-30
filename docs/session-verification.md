@@ -78,7 +78,7 @@ Milestone 12 adds the session checks above and the two-machine restart checks.
 
 Milestone 5 remains blocked. All five NVIDIA sanitizer tests fail on the second
 machine with the existing driver leak reports. The standalone CUDA probe also
-fails outside L.A.R.P.'s codec code. See
+fails outside Cloudy's codec code. See
 [the locked-screen NVIDIA recheck](nvidia-leak-investigation.md#locked-screen-recheck-on-2026-10-03).
 Leak detection was retained, and no driver or profile settings changed.
 

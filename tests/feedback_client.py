@@ -12,7 +12,7 @@ from support import read_line
 build = pathlib.Path(sys.argv[1]).resolve()
 with tempfile.TemporaryDirectory() as temporary:
     client = subprocess.Popen(
-        [str(build / 'larp-client'), '--h264', '127.0.0.1', '0', '2',
+        [str(build / 'cloudy-client'), '--h264', '127.0.0.1', '0', '2',
          str(pathlib.Path(temporary) / 'unused.ppm')],
         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     try:

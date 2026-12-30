@@ -286,6 +286,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "cloudy-app"
+version = "0.1.0"
+dependencies = [
+ "base64",
+ "crc32fast",
+ "eframe",
+]
+
+[[package]]
 name = "codespan-reporting"
 version = "0.13.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1192,15 +1201,6 @@ dependencies = [
  "euclid",
  "polycool",
  "smallvec",
-]
-
-[[package]]
-name = "larp-app"
-version = "0.1.0"
-dependencies = [
- "base64",
- "crc32fast",
- "eframe",
 ]
 
 [[package]]

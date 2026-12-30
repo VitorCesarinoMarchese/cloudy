@@ -15,13 +15,13 @@
 #include <iostream>
 #include <thread>
 #include <vector>
-int capture_main(int argc, char **argv, const larp::NetworkOptions &network) {
-    using namespace larp;
+int capture_main(int argc, char **argv, const cloudy::NetworkOptions &network) {
+    using namespace cloudy;
     const bool h264 = argc > 1 && std::string_view(argv[1]) == "--h264";
     const auto options = h264 ? encoder_options(argc, argv, video_limit) : EncoderOptions{};
     const bool inter = h264 && options.coding == FrameCoding::inter;
     if (argc < 6 || (!h264 && argc != 6)) {
-        std::cerr << "Usage: larp-host --capture|--h264 IPv4 PORT SECONDS FPS "
+        std::cerr << "Usage: cloudy-host --capture|--h264 IPv4 PORT SECONDS FPS "
                      "[--size WxH] [--intra] [--codec software|nvidia|vaapi] [--adaptive KBPS] "
                      "[--key-file PATH] [--bind IPv4 | --listen]\n";
         return 1;

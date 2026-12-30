@@ -4,7 +4,7 @@
 #include <cstdint>
 #include <span>
 #include <string_view>
-namespace larp {
+namespace cloudy {
 struct Endpoint {
     std::array<unsigned char, 4> address{};
     std::uint16_t port = 0;
@@ -29,4 +29,4 @@ class UdpSocket {
     void send(const Endpoint &destination, std::span<const std::byte> data) const;
     ReceiveResult receive(std::span<std::byte> buffer, int timeout_ms) const;
 };
-} // namespace larp
+} // namespace cloudy

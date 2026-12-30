@@ -4,7 +4,7 @@ All integers use unsigned big-endian encoding. The header occupies exactly 34 by
 
 | Offset | Bytes | Field | Value or meaning |
 | --- | --- | --- | --- |
-| 0 | 4 | magic | `0x4c415250`, ASCII `LARP` |
+| 0 | 4 | magic | `0x4c415250`, ASCII `LARP`, from the project's first name |
 | 4 | 2 | version | 1 |
 | 6 | 8 | frame_id | Increasing within one sender session |
 | 14 | 4 | packet_index | Zero-based index within the frame |
@@ -72,7 +72,7 @@ The client pins the source endpoint on the first structurally valid media datagr
 | Superseded | Incomplete frames replaced by a newer frame before expiry |
 | Shutdown | Incomplete frames discarded when the client exits |
 | Skipped | Frame-ID gaps after the first observed frame |
-| Throughput | Received media UDP payload bytes, including LARP headers, per reporting interval in decimal Mbps |
+| Throughput | Received media UDP payload bytes, including Cloudy headers, per reporting interval in decimal Mbps |
 | Validated | Completed frames with expected synthetic contents or valid media |
 | Corrupt | Completed frames that fail content validation or decoding |
 | Invalid | Malformed datagrams or conflicting frame metadata |
@@ -87,7 +87,7 @@ Loss excludes wholly unseen frames, loss before the first observed frame, and lo
 
 ## Command arguments
 
-`larp-host IPv4 PORT FRAMES BYTES FPS`
+`cloudy-host IPv4 PORT FRAMES BYTES FPS`
 
 | Argument | Range |
 | --- | --- |
@@ -96,7 +96,7 @@ Loss excludes wholly unseen frames, loss before the first observed frame, and lo
 | BYTES | 1 through 4194304 |
 | FPS | 1 through 1000 |
 
-`larp-client BIND_IPv4 PORT SECONDS [FRAME_TIMEOUT_MS]`
+`cloudy-client BIND_IPv4 PORT SECONDS [FRAME_TIMEOUT_MS]`
 
 | Argument | Range |
 | --- | --- |

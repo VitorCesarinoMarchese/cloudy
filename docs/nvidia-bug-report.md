@@ -1,7 +1,7 @@
 # NVIDIA 615.71.09 CUDA profile and NVENC teardown leaks
 
-Draft for NVIDIA, not submitted. Reproduced on 2026-09-21 from L.A.R.P.
-commit `3fd4e0f`. The two small probes do not link L.A.R.P.'s codec code.
+Draft for NVIDIA, not submitted. Reproduced on 2026-09-21 from Cloudy
+commit `3fd4e0f`. The two small probes do not link Cloudy's codec code.
 
 ## Environment
 
@@ -62,7 +62,7 @@ modify the installed profile file.
 | Installed file | 183 | 4 | 1 |
 | Installed file without `CudaNoStablePerfLimit` definition | 0 reported | 0 reported | 0 |
 | Only `CudaNoStablePerfLimit`, no rules | 183 | 4 | 1 |
-| Same minimal definition renamed `LarpLeakProbe` | 0 reported | 0 reported | 0 |
+| Same minimal definition renamed `CloudyLeakProbe` | 0 reported | 0 reported | 0 |
 
 Every fixture returns success from `cuInit`. The script itself exits 1 because
 two cases fail leak detection. The earlier investigation identified the strings

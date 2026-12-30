@@ -62,16 +62,16 @@ def run(options, extra):
             source = start(options.source_build / 'pipewire-source', 30, seconds + 4)
             node = read_line(source.stdout, 5)
             assert node.startswith('Node: '), node
-            client = start(options.build / 'larp-client', '--h264', '127.0.0.1', 0, seconds + 3,
+            client = start(options.build / 'cloudy-client', '--h264', '127.0.0.1', 0, seconds + 3,
                            os.devnull, 500)
             port = read_line(client.stdout, 5)
             assert port.startswith('Listening: '), port
             thread = threading.Thread(target=relay, args=(
                 proxy, ('127.0.0.1', int(port.split()[-1])), options, done))
             thread.start()
-            host = start(options.build / 'larp-host', '--h264', '127.0.0.1',
+            host = start(options.build / 'cloudy-host', '--h264', '127.0.0.1',
                          proxy.getsockname()[1], seconds, 30, '--adaptive', options.adaptive, *extra,
-                         env=dict(os.environ, LARP_TEST_PIPEWIRE_NODE=node.split()[-1]))
+                         env=dict(os.environ, CLOUDY_TEST_PIPEWIRE_NODE=node.split()[-1]))
             sent = host.communicate(timeout=seconds + 10)[0]
             received = client.communicate(timeout=10)[0]
             assert host.returncode == 0 and client.returncode == 0, (sent, received)

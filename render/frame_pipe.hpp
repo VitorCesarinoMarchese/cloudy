@@ -5,7 +5,7 @@
 #include <mutex>
 #include <thread>
 #include <vector>
-namespace larp {
+namespace cloudy {
 // Hands decoded pictures to another program through standard output. Each one is a
 // 16-byte header (magic, width, height, byte count, all big-endian) and its I420 planes
 // without padding. A reader that falls behind misses pictures but never delays the network.
@@ -28,4 +28,4 @@ class FramePipe {
     std::condition_variable ready_;
     std::thread writer_;
 };
-} // namespace larp
+} // namespace cloudy

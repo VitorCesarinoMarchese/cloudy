@@ -1,6 +1,6 @@
 ---
 tags:
-  - larp
+  - cloudy
   - technical-study
 project: ../..
 reviewed: 2026-10-03
@@ -9,7 +9,7 @@ reviewed: 2026-10-03
 # Session security and recovery
 
 Tailscale supplies connectivity between the Linux machines. Milestone 12 adds
-an optional LARP session layer that authenticates the peer, encrypts application
+an optional Cloudy session layer that authenticates the peer, encrypts application
 datagrams, rejects replayed packets, and recovers when either process restarts.
 It does not add custom NAT traversal or a separate relay.
 
@@ -20,14 +20,14 @@ plaintext UDP behavior. With a key, the receiver verifies the expected source
 IP, envelope, authentication tag, active endpoint, and replay counter before
 returning any application bytes.
 
-Media and feedback use this same boundary. The existing `LARP` fragment header,
+Media and feedback use this same boundary. The existing `Cloudy` fragment header,
 H.264 envelope, and `LAFB` feedback layouts stay unchanged inside encryption.
 An invalid encrypted packet cannot pin the media peer, enter reassembly, or
 change the adaptive controller's measurements.
 
 ## A shared key authenticates a fresh handshake
 
-`larp-keygen PATH` creates a random 32-byte key with mode `0600` and refuses
+`cloudy-keygen PATH` creates a random 32-byte key with mode `0600` and refuses
 to overwrite an existing file. Both peers need a copy owned by their process
 account. Loading rejects symlinks, named pipes, nonregular files, wrong lengths,
 and group or other permission bits. Named pipes are opened without blocking
@@ -134,7 +134,7 @@ an independent security audit.
 This shared-key design has no forward secrecy. A compromised key permits
 impersonation and decryption of recorded sessions. Key distribution and
 Tailscale access policy remain deployment responsibilities. NVIDIA leaks and
-Windows implementation are separate blockers, as recorded in [LARP - Study map](LARP%20-%20Study%20map.md).
+Windows implementation are separate blockers, as recorded in [Cloudy - Study map](Cloudy%20-%20Study%20map.md).
 
 Sources: [session API](../../transport/session.hpp),
 [implementation](../../transport/session.cpp),
@@ -143,4 +143,4 @@ Sources: [session API](../../transport/session.hpp),
 [setup commands](../sessions.md), and
 [acceptance report](../session-verification.md).
 
-Continue with [LARP - Decisions and evidence](LARP%20-%20Decisions%20and%20evidence.md) or [LARP - Study exercises](LARP%20-%20Study%20exercises.md).
+Continue with [Cloudy - Decisions and evidence](Cloudy%20-%20Decisions%20and%20evidence.md) or [Cloudy - Study exercises](Cloudy%20-%20Study%20exercises.md).

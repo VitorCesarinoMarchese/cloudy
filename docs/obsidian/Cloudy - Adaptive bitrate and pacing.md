@@ -1,6 +1,6 @@
 ---
 tags:
-  - larp
+  - cloudy
   - technical-study
 project: ../..
 reviewed: 2026-10-03
@@ -28,7 +28,7 @@ Cumulative counters survive a missing report. The next accepted report still inc
 
 These checks reduce accidental mixing and replay within session accounting. In plaintext mode they are not authentication against someone who can observe the probes. Secure mode wraps probes and replies in the same authenticated encryption and replay checks as video.
 
-In plaintext mode a receiver restart with smaller counters requires a new sender session. In secure mode `AdaptiveSender::synchronize` detects a new authenticated generation and reconstructs `RateControl` at the current bitrate with a new probe session and fresh counter baseline. Counter regressions remain invalid within one generation. See [LARP - Session security and recovery](LARP%20-%20Session%20security%20and%20recovery.md). An older client that decodes media but never replies causes bitrate to fall toward the minimum.
+In plaintext mode a receiver restart with smaller counters requires a new sender session. In secure mode `AdaptiveSender::synchronize` detects a new authenticated generation and reconstructs `RateControl` at the current bitrate with a new probe session and fresh counter baseline. Counter regressions remain invalid within one generation. See [Cloudy - Session security and recovery](Cloudy%20-%20Session%20security%20and%20recovery.md). An older client that decodes media but never replies causes bitrate to fall toward the minimum.
 
 ## Measure without synchronized clocks
 
