@@ -2,16 +2,61 @@
 
 [![CI](https://github.com/VitorCesarinoMarchese/cloudy/actions/workflows/ci.yml/badge.svg)](https://github.com/VitorCesarinoMarchese/cloudy/actions/workflows/ci.yml)
 
-Low-latency screen sharing. Shares a Linux screen over UDP as H.264 video at up to 1080p, presents it live, adapts its bitrate using receiver feedback, and asks for a new keyframe when packets are lost.
-
-The [Cloudy app](docs/app.md) does this with buttons instead of commands: click Share, send your
-friend the code, and they paste it to watch. It has been tested between two Linux PCs. For Linux,
-it is packed into [one file that needs no installation](docs/download.md).
-
-Cloudy was first called L.A.R.P. That name remains in old measurement logs and in the network
-format, so that both versions can still connect.
+Cloudy shares your screen with friends, with little delay. Click **Share my screen**, send a friend the code,
+and they paste it to watch. The video goes over [Tailscale](https://tailscale.com), encrypted,
+with no Cloudy server or account.
 
 ![One copy of the app sharing, and another showing the video](docs/images/app.png)
+
+**[Download for Linux](https://github.com/VitorCesarinoMarchese/cloudy/releases/latest)** ·
+**[How to use it](docs/tutorial.md)**
+
+There is no Windows download yet, and no sound.
+
+## Quick start
+
+1. You and your friend both install [Tailscale](https://tailscale.com/download) and sign in.
+2. Both download `Cloudy-x86_64.AppImage`, allow it to run as a program in its **Properties**,
+   and double-click it.
+3. You click **Share my screen**. The first time, click **Add a friend** to share your PC with
+   them on Tailscale.
+4. You click **Copy code** and send it to them privately.
+5. They click **Watch a friend**, paste the code, and click **Add & watch**.
+
+The [tutorial](docs/tutorial.md) shows each step with pictures, and what to do when something
+goes wrong.
+
+## What it does
+
+- Streams a Linux screen as H.264 at up to 1080p and 60 FPS, encoded on NVIDIA, Intel or AMD
+  graphics, or on the CPU.
+- Lets up to eight friends watch at once, and lists who is watching.
+- Remembers friends, so they paste your code only once.
+- Lowers the bitrate when the connection is slow, and recovers by itself from lost packets and
+  restarts.
+
+It has been tested between two Linux PCs, one of them sharing a game over Wi-Fi. It has not been
+tried yet with a friend from another Tailscale account, or on AMD graphics. The
+[app guide](docs/app.md#what-has-been-tested) lists what has and hasn't been tested.
+
+## How it works
+
+```text
+screen → PipeWire → H.264 encoder → encrypted UDP over Tailscale → decoder → window
+                          ↑                      |
+                          └── loss, delay, keyframe requests
+```
+
+The streaming programs are written in C++23, and the app in Rust with
+[egui](https://github.com/emilk/egui). To read more:
+
+- [App](docs/app.md): the code, keys, and speed
+- [Design decisions](docs/design.md) and the [network protocol](docs/protocol.md)
+- [Session security](docs/sessions.md): keys, encryption, and their limits
+- [Adaptive bitrate](docs/adaptive.md) and [packet pacing](docs/bandwidth.md)
+- [NVIDIA](docs/nvidia.md) and [Intel and AMD](docs/vaapi.md) encoding
+- [Study notes](docs/obsidian/README.md): the whole system in reading order
+- [All documentation](docs/)
 
 ## Milestone status
 
@@ -28,33 +73,14 @@ format, so that both versions can still connect.
 - [ ] Milestone 11: Linux and Windows interoperability
 - [x] Milestone 12: Tailscale session security and network recovery
 
-Milestone 5's NVIDIA backends pass their functional tests on real hardware, but
-not under LeakSanitizer. NVIDIA's driver leaks 279 bytes when a process opens one
-encoder, and about 96 more each time it opens another. Small programs without
-Cloudy's codec code leak the same amounts, and driver 620.85.02 does not fix it.
-The milestone was closed with this exception documented, not suppressed. See [the NVIDIA guide](docs/nvidia.md) for evidence and reproduction commands.
+A milestone is ticked only after it was tested on real hardware.
 
-Milestone 6's live Linux preview passes local and two-machine Tailscale
-verification with the software codec. See
-[the rendering guide](docs/rendering.md) for commands and measurements.
-
-Milestone 7's software adaptive bitrate and receiver feedback pass local and
-two-machine Tailscale loss, delay, outage, and live-capture checks. See
-[the adaptive streaming guide](docs/adaptive.md).
-
-Windows milestones 8 through 11 remain unimplemented and are deferred until a
-Windows test machine is available. Milestone 12 keeps Tailscale for internet
-transport and adds authenticated sessions and recovery. See
-[the session guide](docs/sessions.md). Direct NAT traversal and a separate relay
-are outside its current scope.
-
-Milestone 12 passes local negative and recovery tests, sanitizer checks on both
-Linux nodes, and encrypted Tailscale streaming with sender and receiver
-restarts in both directions. See [the acceptance results](docs/session-verification.md).
-
-Each completed milestone has implementation notes and measurements in [`docs/`](docs/).
-The [Obsidian study notes](docs/obsidian/README.md) explain the architecture,
-protocol, recovery, and acceptance evidence in reading order.
+- **Windows (8 to 11)** is being built in
+  [open pull requests](https://github.com/VitorCesarinoMarchese/cloudy/pulls). It has not been
+  tested on a real Windows PC yet.
+- **NVIDIA (5)** works, but NVIDIA's driver leaks a few hundred bytes when an encoder opens.
+  Small programs without Cloudy's code leak the same amounts, so the milestone was closed with
+  the leak documented.
 
 ## Build and test
 
@@ -78,80 +104,11 @@ cmake --build build-sanitize -j2
 ASAN_OPTIONS=detect_leaks=1 ctest --test-dir build-sanitize --output-on-failure
 ```
 
-## Run a transfer
+To build the app too, see [the app guide](docs/app.md#build-it). To run the streaming programs by
+hand and measure them, see [the development guide](docs/development.md).
 
-Machine names and non-loopback IP addresses in documentation and saved logs are
-placeholders. Replace `receiver-host` with your own SSH alias and example IPs
-with the intended machine's address. The examples use reserved documentation
-address ranges, including where they describe Tailscale tests.
-
-Start the client in one terminal:
-
-```sh
-./build-release/cloudy-client 127.0.0.1 5000 12
-```
-
-Start the host in another terminal:
-
-```sh
-./build-release/cloudy-host 127.0.0.1 5000 600 16384 60
-```
-
-The host sends 600 frames of 16,384 bytes at 60 FPS. The client runs for 12 seconds. Its final line should include `Validated: 600` and `Corrupt: 0` on an unloaded localhost connection. The final FPS may be zero because the host has already stopped.
-
-For two Linux machines, use Tailscale. Build on both machines, bind the client to its Tailscale IPv4 address, and give the host that address. Use the same frame count, byte count, and FPS as above, then compare the host's sent count with the client's final validated count. Network acceptance tests currently use only Tailscale. Local automated tests use loopback.
-
-These commands use the original plaintext mode, which pins the first valid
-source IP and UDP port and requires a new client for each host session.
-For authenticated encryption and automatic restart recovery, use
-[`--key-file` and `--peer`](docs/sessions.md).
-
-## Measure a transfer
-
-```sh
-python3 benchmarks/transfer.py build-release
-python3 benchmarks/transfer.py build-release 127.0.0.1 30 65536 60
-```
-
-The script prints receiver statistics and samples each process's RSS every 100 ms after a one-second warmup. It keeps at most one hour of samples. See [measurement results](docs/measurements.md) for the initial baseline and its limits.
-
-See the [protocol reference](docs/protocol.md) for command limits and statistic definitions, and [design decisions](docs/design.md) for buffering and memory tradeoffs.
-
-## Check loss and stale-frame recovery
-
-To use a 50 ms expiry deadline, pass the optional fifth client argument:
-
-```sh
-./build-release/cloudy-client 192.0.2.10 5000 12 50
-```
-
-Run the controlled impairment check against an existing remote build:
-
-```sh
-python3 tests/tailscale_impairment.py receiver-host /path/to/remote/build 192.0.2.10
-```
-
-The check sends reordered and duplicate packets, omits a packet and a whole frame, waits for expiry, and then sends a late packet followed by a usable frame. It expects three validated frames, one expiry, one replacement, one skipped frame, 20% observed packet loss, and 50% frame loss. Additional network loss can fail this acceptance check. Unit tests verify exact deadlines without wall-clock sleeps.
-
-Observed packet loss excludes entirely unseen frames because their packet counts are unknown. Read Frame loss and Skipped alongside it. See [milestone-two evidence](docs/milestone-two.md) for the tests and memory measurements.
-
-## PipeWire screen capture
-
-The milestone-three capture and raw-preview commands are described in [the capture guide](docs/capture.md). Use `-DCLOUDY_CAPTURE=OFF` to omit desktop capture. Live capture and Tailscale preview delivery are verified; the guide records the tests, the leak fix, and memory measurements.
-
-## H.264 streaming
-
-The `--h264` host mode captures the screen and streams it at up to 1920×1080 and 60 FPS. The client shows it with `--view-h264` or saves a snapshot with `--h264`. See [full-resolution streaming](docs/streaming.md) for the options, loss recovery, and measured cost, and [the software H.264 guide](docs/software-h264.md) for the codec format and the original Tailscale results.
-
-Add `--codec vaapi` to encode on an Intel or AMD GPU without copying the screen through the CPU. A live 1080p stream at 30 FPS then used 3.7% of one core on an i5-1235U laptop. The receiver accepts it too, to decode on the GPU. See [the VAAPI guide](docs/vaapi.md).
-
-## Adaptive software streaming
-
-Add `--adaptive 2000` to an H.264 host command to start at 2,000 kbps. The
-sender reports receiver loss, throughput, application RTT, and bitrate changes.
-The existing H.264 clients reply automatically. Adaptive mode works with the
-software and VAAPI encoders. See [usage and local verification](docs/adaptive.md), and
-[bandwidth changes and packet pacing](docs/bandwidth.md).
+Cloudy was first called L.A.R.P. That name remains in old measurement logs and in the network
+format, so that both versions can still connect.
 
 ## License
 
