@@ -317,11 +317,50 @@ def raw_heartbeat(run):
         proxy.close()
 
 
-def viewer_connects(run):
-    # An unused port, for a host that is restarted on it.
+def viewers(text, what):
+    return re.findall(rf'^Viewer {what}: 127\.0\.0\.1:(\d+)$', text, re.MULTILINE)
+
+
+def unused_port():
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
         probe.bind(('127.0.0.1', 0))
-        port = probe.getsockname()[1]
+        return probe.getsockname()[1]
+
+
+def several_viewers(run):
+    port = str(unused_port())
+    secured = ['--key-file', str(run.key)]
+
+    def viewer(seconds):
+        mode = ['--view-h264'] if run.view else ['--h264']
+        image = [] if run.view else [str(run.directory / f'shared-{run.serial}.ppm')]
+        return run.start([str(run.build / 'cloudy-client'), *mode, '127.0.0.1', port, str(seconds),
+                          *image, '--connect', *secured])
+
+    host, host_log = run.start([str(run.build / 'cloudy-host'), '--h264-synthetic', '127.0.0.1', port,
+                                '270', '30', '--adaptive', '2000', '--listen', *secured])
+    stayer, stayer_log = viewer(11)
+    time.sleep(1)
+    guests = [viewer(3), viewer(3)]
+    for guest, log in guests:
+        text = run.finish(guest, log)
+        require(count(text, 'Validated') >= 50 and count(text, 'Corrupt') == 0, text)
+    late, late_log = viewer(3)
+    text = run.finish(late, late_log)
+    require(count(text, 'Validated') >= 50 and count(text, 'Corrupt') == 0, text)
+    host_text = run.finish(host, host_log)
+    joined, left = viewers(host_text, 'joined'), viewers(host_text, 'left')
+    require(len(set(joined)) == 4 and count(host_text, 'Sessions') == 4, host_text)
+    require(sorted(left[:2]) == sorted(joined[1:3]) and joined[0] not in left,
+            f'the wrong viewers left: {host_text}')
+    text = run.finish(stayer, stayer_log)
+    require(count(text, 'Validated') >= 260 and count(text, 'Corrupt') == 0 and
+            count(text, 'Sessions') == 1, f'others disturbed the first viewer: {text}')
+    print('PASS: three viewers at once; joining and leaving did not disturb the first one')
+
+
+def viewer_connects(run):
+    port = unused_port()  # For a host that is restarted on it.
     other = run.directory / 'uninvited.key'
     subprocess.run([str(run.build / 'cloudy-keygen'), str(other)], check=True, stdout=subprocess.DEVNULL)
 
@@ -348,7 +387,7 @@ def viewer_connects(run):
     stayer, stayer_log = viewer(16)
     text = run.finish(first_host, first_log)
     require(count(text, 'Sessions') == 2 and count(text, 'Security rejected') >= 1, text)
-    require(text.count('Viewer: 127.0.0.1\n') == 2, f'the host did not name each viewer: {text}')
+    require(len(viewers(text, 'joined')) == 2, f'the host did not name each viewer: {text}')
     require(re.search(r'Feedback: \d', text), f'feedback did not reach the host: {text}')
     before = count(stayer_log.read_text(), 'Validated')
     require(before >= 20, stayer_log.read_text())
@@ -381,6 +420,7 @@ def main():
             reject_keys(run)
             raw_heartbeat(run)
             viewer_connects(run)
+            several_viewers(run)
         finally:
             run.close()
 

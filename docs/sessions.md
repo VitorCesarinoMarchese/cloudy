@@ -73,9 +73,12 @@ start first:
 ```
 
 `--listen` replaces `--bind`, and `--connect` replaces `--peer`. The host accepts any
-address that proves it has the key, and serves one viewer at a time. When a viewer
-leaves, the next one can connect after about a second. The host prints `Viewer:` and the
-address of each one.
+address that proves it has the key, up to eight at once, and prints `Viewer joined:` and
+`Viewer left:` with their addresses. A viewer that is silent for three seconds has left.
+
+The picture is captured and encoded once. Each viewer has its own session keys, resends and
+bitrate control. The video follows the lowest of those bitrates, and leaves out anyone who has
+not answered for a second while others do. A keyframe for one viewer goes to all.
 
 `secure-sessions` tests this on one machine. It has not been tried between two machines
 yet, nor with a machine shared from another Tailscale account.

@@ -21,9 +21,14 @@ struct NetworkOptions {
 NetworkOptions take_network_options(int &argc, char **argv, SessionRole role);
 void generate_session_key(const std::string &path);
 class SessionSocket {
-    UdpSocket socket_;
     struct State;
+    struct Inbox;
+    std::shared_ptr<UdpSocket> socket_;
     std::unique_ptr<State> state_;
+    std::unique_ptr<Inbox> inbox_; // If a listener owns the socket, it delivers here.
+    friend class SessionListener;
+    SessionSocket(std::shared_ptr<UdpSocket> socket, std::unique_ptr<State> state);
+    ReceiveResult next(std::span<std::byte> buffer, int timeout_ms);
   public:
     SessionSocket(Endpoint local, SessionRole role, const NetworkOptions &options = {});
     ~SessionSocket();
@@ -36,11 +41,25 @@ class SessionSocket {
     std::optional<Endpoint> peer() const;
     std::uint64_t rejected() const;
     std::uint64_t unsent() const;
-    // Returns once a sender has a session. If the viewer connects, a sender waits for one
-    // and keeps using destination as the viewer's name, whatever its real address is.
+    // Returns once a sender has a session. If the viewer connects, senders come from a
+    // SessionListener instead.
     void connect(Endpoint destination);
     void service();
     void send(Endpoint destination, std::span<const std::byte> data);
     ReceiveResult receive(std::span<std::byte> buffer, int timeout_ms);
+};
+// Lets viewers that prove they have the key connect to one address, each with its own session.
+class SessionListener {
+    struct State;
+    std::unique_ptr<State> state_;
+  public:
+    static constexpr std::size_t max_viewers = 8;
+    SessionListener(Endpoint local, const NetworkOptions &options);
+    ~SessionListener();
+    // Reads what arrived, for its own handshakes and for every session it handed out.
+    void service();
+    // The next viewer that finished its handshake, if any. Its session ends with the pointer.
+    std::shared_ptr<SessionSocket> accept();
+    std::uint64_t rejected() const;
 };
 } // namespace cloudy

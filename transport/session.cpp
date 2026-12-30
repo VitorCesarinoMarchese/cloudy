@@ -8,6 +8,7 @@
 #include <bitset>
 #include <cerrno>
 #include <cstring>
+#include <deque>
 #include <fcntl.h>
 #include <limits>
 #include <stdexcept>
@@ -15,6 +16,8 @@
 #include <system_error>
 #include <thread>
 #include <unistd.h>
+#include <utility>
+#include <vector>
 namespace cloudy {
 namespace {
 constexpr std::size_t prefix_size = 8, nonce_size = 24, overhead = 48;
@@ -144,6 +147,30 @@ struct Handshake {
     std::optional<Nonce> server;
     std::uint64_t started, next_send = 0;
 };
+// Opens an envelope. Returns the size of its body, or nothing if it is not genuine.
+std::optional<std::size_t> decrypt(std::span<const std::byte> wire, const Key &key,
+                                   std::array<std::byte, datagram_size> &plain) {
+    unsigned long long length = 0;
+    if (crypto_aead_xchacha20poly1305_ietf_decrypt(
+            reinterpret_cast<unsigned char *>(plain.data()), &length, nullptr,
+            reinterpret_cast<const unsigned char *>(wire.data() + prefix_size + nonce_size),
+            wire.size() - prefix_size - nonce_size,
+            reinterpret_cast<const unsigned char *>(wire.data()), prefix_size,
+            reinterpret_cast<const unsigned char *>(wire.data() + prefix_size),
+            key.bytes.data()) != 0)
+        return {};
+    return static_cast<std::size_t>(length);
+}
+// direction is the one of the side that sent it.
+bool well_formed(std::span<const std::byte> wire, unsigned direction) {
+    return wire.size() >= overhead && wire.size() <= session_datagram_size &&
+           feedback_detail::get(wire, 0, 4) == 0x4c415345 &&
+           feedback_detail::get(wire, 4, 2) == 1 &&
+           std::to_integer<unsigned>(wire[7]) == direction;
+}
+Kind kind_of(std::span<const std::byte> wire) {
+    return static_cast<Kind>(std::to_integer<unsigned char>(wire[6]));
+}
 struct Pending {
     std::array<std::byte, datagram_size> bytes{};
     std::size_t size;
@@ -244,6 +271,12 @@ struct SessionSocket::State {
         if (role == SessionRole::receiver && !allowed && !viewer_connects)
             throw std::invalid_argument("secure receiver requires an allowed peer");
     }
+    // For a viewer that called a listener.
+    State(const Key &key, Endpoint peer)
+        : role(SessionRole::sender), viewer_connects(false), allowed(peer) {
+        master.bytes = key.bytes;
+        begin(peer);
+    }
     unsigned direction() const { return role == SessionRole::sender ? 0 : 1; }
     void transmit(UdpSocket &socket, Endpoint destination, Kind kind,
                   std::span<const std::byte> body) {
@@ -321,16 +354,12 @@ struct SessionSocket::State {
     }
     std::optional<Pending> process(UdpSocket &socket, const ReceiveResult &received,
                                   std::span<const std::byte> wire) {
-        if (received.status != ReceiveStatus::packet || wire.size() < overhead ||
-            wire.size() > session_datagram_size ||
-            (allowed && received.peer.address != allowed->address) ||
-            feedback_detail::get(wire, 0, 4) != 0x4c415345 ||
-            feedback_detail::get(wire, 4, 2) != 1 ||
-            std::to_integer<unsigned>(wire[7]) != 1 - direction()) {
+        if (received.status != ReceiveStatus::packet || !well_formed(wire, 1 - direction()) ||
+            (allowed && received.peer.address != allowed->address)) {
             ++rejected;
             return {};
         }
-        const auto kind = static_cast<Kind>(std::to_integer<unsigned char>(wire[6]));
+        const auto kind = kind_of(wire);
         const Key *key = &master;
         if (kind == Kind::media) {
             if (!active || received.peer != active->peer ||
@@ -342,18 +371,12 @@ struct SessionSocket::State {
             key = &active->rx;
         }
         std::array<std::byte, datagram_size> plain{};
-        unsigned long long length = 0;
-        if (crypto_aead_xchacha20poly1305_ietf_decrypt(
-                reinterpret_cast<unsigned char *>(plain.data()), &length, nullptr,
-                reinterpret_cast<const unsigned char *>(wire.data() + prefix_size + nonce_size),
-                wire.size() - prefix_size - nonce_size,
-                reinterpret_cast<const unsigned char *>(wire.data()), prefix_size,
-                reinterpret_cast<const unsigned char *>(wire.data() + prefix_size),
-                key->bytes.data()) != 0) {
+        const auto length = decrypt(wire, *key, plain);
+        if (!length) {
             ++rejected;
             return {};
         }
-        const auto body = std::span(plain).first(static_cast<std::size_t>(length));
+        const auto body = std::span(plain).first(*length);
         const auto now = now_us();
         if (kind == Kind::media) {
             if (!active->replay.accept(feedback_detail::get(wire, prefix_size + 16, 8))) {
@@ -405,17 +428,6 @@ struct SessionSocket::State {
                 return {};
             }
         } else {
-            if (kind == Kind::call && body.empty() && viewer_connects) {
-                // A recorded call can only cause a hello. The handshake proves who is there.
-                const bool busy = (active && now - active->activity < 1000000) ||
-                                  (handshake && (handshake->peer == received.peer ||
-                                                 now - handshake->started < 1000000));
-                if (!busy) {
-                    begin(received.peer);
-                    drive(socket);
-                }
-                return {};
-            }
             if (handshake && received.peer == handshake->peer && body.size() == 32 &&
                 matches(body, 0, handshake->client)) {
                 if (kind == Kind::challenge) {
@@ -452,13 +464,26 @@ struct SessionSocket::State {
     }
 };
 
+struct SessionSocket::Inbox {
+    static constexpr std::size_t limit = 64;
+    struct Datagram {
+        ReceiveResult received;
+        std::array<std::byte, session_datagram_size + 1> bytes;
+    };
+    std::deque<Datagram> datagrams;
+};
+
+SessionSocket::SessionSocket(std::shared_ptr<UdpSocket> socket, std::unique_ptr<State> state)
+    : socket_(std::move(socket)), state_(std::move(state)), inbox_(std::make_unique<Inbox>()) {}
 SessionSocket::SessionSocket(Endpoint local, SessionRole role, const NetworkOptions &options)
-    : socket_(local) {
+    : socket_(std::make_shared<UdpSocket>(local)) {
+    if (role == SessionRole::sender && options.viewer_connects)
+        throw std::logic_error("viewers connect to a session listener");
     if (!options.key_file.empty())
         state_ = std::make_unique<State>(role, options);
 }
 SessionSocket::~SessionSocket() = default;
-Endpoint SessionSocket::local_endpoint() const { return socket_.local_endpoint(); }
+Endpoint SessionSocket::local_endpoint() const { return socket_->local_endpoint(); }
 bool SessionSocket::secured() const { return state_ != nullptr; }
 std::uint64_t SessionSocket::generation() const { return state_ ? state_->generation : 0; }
 std::optional<Endpoint> SessionSocket::peer() const {
@@ -470,16 +495,8 @@ void SessionSocket::connect(Endpoint destination) {
     if (!state_)
         return;
     if (state_->viewer_connects) {
-        state_->target = destination;
-        if (state_->role == SessionRole::receiver) {
-            state_->allowed = destination;
-            return; // receive() calls the host.
-        }
-        while (!state_->active) {
-            service();
-            std::this_thread::sleep_for(std::chrono::milliseconds(5));
-        }
-        return;
+        state_->target = state_->allowed = destination;
+        return; // receive() calls the host.
     }
     if (state_->role != SessionRole::sender)
         throw std::logic_error("receiver cannot initiate a session");
@@ -493,26 +510,37 @@ void SessionSocket::connect(Endpoint destination) {
     if (!state_->active)
         throw std::runtime_error("authenticated session handshake timed out");
 }
+ReceiveResult SessionSocket::next(std::span<std::byte> buffer, int timeout_ms) {
+    if (!inbox_)
+        return socket_->receive(buffer, timeout_ms);
+    if (inbox_->datagrams.empty())
+        return {ReceiveStatus::timeout, 0, {}};
+    const auto &first = inbox_->datagrams.front();
+    const auto received = first.received;
+    std::copy_n(first.bytes.begin(), std::min(received.size, buffer.size()), buffer.begin());
+    inbox_->datagrams.pop_front();
+    return received;
+}
 void SessionSocket::service() {
     if (!state_ || state_->role != SessionRole::sender)
         return;
     for (unsigned i = 0; i < 32; ++i) {
         std::array<std::byte, session_datagram_size + 1> wire{};
-        const auto received = socket_.receive(wire, 0);
+        const auto received = next(wire, 0);
         if (received.status == ReceiveStatus::timeout)
             break;
         if (received.status == ReceiveStatus::truncated) {
             ++state_->rejected;
             continue;
         }
-        if (auto packet = state_->process(socket_, received, std::span(wire).first(received.size)))
+        if (auto packet = state_->process(*socket_, received, std::span(wire).first(received.size)))
             state_->hold(*packet);
     }
-    state_->drive(socket_);
+    state_->drive(*socket_);
 }
 void SessionSocket::send(Endpoint destination, std::span<const std::byte> data) {
     if (!state_) {
-        socket_.send(destination, data);
+        socket_->send(destination, data);
         return;
     }
     if (data.size() > datagram_size)
@@ -527,11 +555,11 @@ void SessionSocket::send(Endpoint destination, std::span<const std::byte> data) 
         throw std::invalid_argument("secure destination differs from session peer");
     if (state_->active->sequence == std::numeric_limits<std::uint64_t>::max())
         throw std::runtime_error("session sequence exhausted");
-    state_->transmit(socket_, state_->active->peer, Kind::media, data);
+    state_->transmit(*socket_, state_->active->peer, Kind::media, data);
 }
 ReceiveResult SessionSocket::receive(std::span<std::byte> buffer, int timeout_ms) {
     if (!state_)
-        return socket_.receive(buffer, timeout_ms);
+        return socket_->receive(buffer, timeout_ms);
     if (timeout_ms < 0)
         throw std::invalid_argument("negative receive timeout");
     auto deliver = [&](const Pending &packet) {
@@ -545,26 +573,106 @@ ReceiveResult SessionSocket::receive(std::span<std::byte> buffer, int timeout_ms
         return result;
     }
     if (state_->role == SessionRole::receiver)
-        state_->drive(socket_);
+        state_->drive(*socket_);
     const auto deadline = Clock::now() + std::chrono::milliseconds(timeout_ms);
     for (unsigned i = 0; i < 32; ++i) {
         std::array<std::byte, session_datagram_size + 1> wire{};
         const auto remaining = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - Clock::now());
-        const auto received = socket_.receive(wire, static_cast<int>(std::max<std::int64_t>(0, remaining.count())));
+        const auto received = next(wire, static_cast<int>(std::max<std::int64_t>(0, remaining.count())));
         if (received.status == ReceiveStatus::timeout)
             break;
         if (received.status == ReceiveStatus::truncated) {
             ++state_->rejected;
             continue;
         }
-        auto packet = state_->process(socket_, received, std::span(wire).first(received.size));
+        auto packet = state_->process(*socket_, received, std::span(wire).first(received.size));
         if (packet)
             return deliver(*packet);
         if (Clock::now() >= deadline && timeout_ms)
             break;
     }
     if (state_->role == SessionRole::sender)
-        state_->drive(socket_);
+        state_->drive(*socket_);
     return {ReceiveStatus::timeout, 0, {}};
+}
+
+struct SessionListener::State {
+    static constexpr std::size_t max_pending = 4;
+    static constexpr std::uint64_t patience_us = 3000000;
+    struct Caller {
+        std::shared_ptr<SessionSocket> socket;
+        std::uint64_t since;
+    };
+    std::shared_ptr<UdpSocket> socket;
+    Key master;
+    std::vector<Caller> pending;
+    std::vector<std::pair<Endpoint, std::weak_ptr<SessionSocket>>> sessions;
+    std::uint64_t rejected = 0;
+    explicit State(Endpoint local) : socket(std::make_shared<UdpSocket>(local)) {}
+
+    void deliver(const ReceiveResult &received, std::span<const std::byte> wire) {
+        if (received.status != ReceiveStatus::packet || !well_formed(wire, 1)) {
+            ++rejected;
+            return;
+        }
+        const bool call = kind_of(wire) == Kind::call;
+        const auto known = std::ranges::find(sessions, received.peer,
+                                             &decltype(sessions)::value_type::first);
+        if (known != sessions.end()) {
+            if (call)
+                return; // It repeats until the handshake is done.
+            const auto session = known->second.lock();
+            auto &datagrams = session->inbox_->datagrams;
+            if (datagrams.size() == SessionSocket::Inbox::limit)
+                datagrams.pop_front();
+            auto &datagram = datagrams.emplace_back(received);
+            std::copy(wire.begin(), wire.end(), datagram.bytes.begin());
+            return;
+        }
+        std::array<std::byte, datagram_size> plain{};
+        if (!call || decrypt(wire, master, plain) != 0U) {
+            ++rejected;
+            return;
+        }
+        // A recorded call can only cause a few hellos. The handshake proves who is there.
+        if (sessions.size() >= max_viewers || pending.size() >= max_pending)
+            return;
+        std::shared_ptr<SessionSocket> session(new SessionSocket(
+            socket, std::make_unique<SessionSocket::State>(master, received.peer)));
+        sessions.emplace_back(received.peer, session);
+        pending.push_back({std::move(session), now_us()});
+    }
+};
+SessionListener::SessionListener(Endpoint local, const NetworkOptions &options)
+    : state_(std::make_unique<State>(local)) {
+    initialize();
+    load_key(options.key_file, state_->master);
+}
+SessionListener::~SessionListener() = default;
+std::uint64_t SessionListener::rejected() const { return state_->rejected; }
+void SessionListener::service() {
+    std::erase_if(state_->sessions, [](const auto &session) { return session.second.expired(); });
+    // Bounded, so that a flood cannot hold up the video.
+    for (unsigned i = 0; i < 32 * max_viewers; ++i) {
+        std::array<std::byte, session_datagram_size + 1> wire{};
+        const auto received = state_->socket->receive(wire, 0);
+        if (received.status == ReceiveStatus::timeout)
+            break;
+        state_->deliver(received, std::span(wire).first(std::min(received.size, wire.size())));
+    }
+    for (auto &caller : state_->pending)
+        caller.socket->service();
+    std::erase_if(state_->pending, [](const auto &caller) {
+        return !caller.socket->peer() && now_us() - caller.since >= State::patience_us;
+    });
+}
+std::shared_ptr<SessionSocket> SessionListener::accept() {
+    const auto ready = std::ranges::find_if(
+        state_->pending, [](const auto &caller) { return caller.socket->peer().has_value(); });
+    if (ready == state_->pending.end())
+        return {};
+    auto socket = std::move(ready->socket);
+    state_->pending.erase(ready);
+    return socket;
 }
 } // namespace cloudy
