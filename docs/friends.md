@@ -1,6 +1,7 @@
 # Plan: friends without Tailscale
 
-**Status: a plan. None of this is built.** It is milestone 13.
+**Status: a plan. None of this is built.** It is milestone 13. A test program exists for
+the measurements below.
 
 Today a friend must install Tailscale, make an account, accept a shared PC, and paste a code.
 The goal is to install Cloudy, paste one code once, and from then on click a name in a list.
@@ -55,8 +56,8 @@ stolen key opens recorded streams.
 ## What remains
 
 - **Friends see each other's IP address** on a direct connection, as in most calls and games. The
-  app must say so before the first friend is added. iroh's guides disagree on whether
-  a relay-only mode exists yet.
+  app must say so before the first friend is added. iroh 1.7.0 can use only the relay, which hides
+  the addresses from friends, but see the speed below.
 - **iroh's servers see metadata.** Its public relays see the
   [IP addresses, times, and amount of data](https://docs.iroh.computer/concepts/security-privacy), not
   the content. Its DNS service publishes which relay an identity uses, to anyone who
@@ -75,13 +76,37 @@ December 2026, four of them rated high. Most concern relays, but several also af
 apps. All are fixed in 1.6.0 or earlier; 1.7.0 was the newest on 30 December 2026. This shows that
 problems get fixed, and that an old copy of Cloudy would become unsafe.
 
+## First measurements
+
+On 30 December 2026, a test program carried the packets of `cloudy-host` to `cloudy-client` through
+iroh 1.7.0. Both ends ran on one laptop, whose Wi-Fi uploaded about 66 Mbps. Each row is one
+run of eight seconds, so these are first impressions, not a benchmark.
+
+| Path | Sent | Packets lost | Round trip |
+|---|---|---|---|
+| Direct, within the laptop | 12 Mbps | 0% | under 1 ms |
+| iroh's relay program, on the laptop | 12 Mbps | 0% | under 1 ms |
+| Free public relay | 0.5 Mbps | 0% | grew from 0.3 to 1.4 s |
+| Free public relay | 0.9 Mbps | 16% | grew from 0.3 to 2.7 s |
+| Free public relay | 1.4 Mbps | 42% | not recorded |
+
+**The free relay cannot carry a screen.** Even at 0.5 Mbps, packets piled up faster than it passed
+them on. Adaptive video at 4 Mbps showed 6 of 360 pictures. So a friend who cannot be reached
+directly needs Tailscale, or a relay that Cloudy pays for.
+
+**The first connection failed once,** because iroh's DNS service did not know the new identity yet.
+A code should therefore also hold the relay's address, and the app should try again.
+
+A direct connection between two homes has not been tested.
+
 ## Before friends can use it
 
 First, a test program between two PCs on different networks, used only by the author:
 
-- [ ] The delay and smoothness are close to Tailscale's, both direct and through a relay.
-- [ ] Cloudy's encrypted packets fit. They have up to 1,248 bytes, and QUIC only guarantees packets
-      of 1,200 bytes, which must also hold its own headers.
+- [ ] The delay and smoothness of a direct connection are close to Tailscale's.
+- [ ] A relay that is fast enough for the connections that cannot be direct. The free one is not.
+- [x] Cloudy's encrypted packets fit. They have up to 1,248 bytes, and iroh carried up to 1,414 after
+      its first moments. Until then, the few larger ones have to be split.
 
 Then, for the feature itself:
 
