@@ -225,7 +225,10 @@ fn explain(message: &str) -> String {
         "You didn't choose a screen, so nothing was shared.".into()
     } else if message.contains("session closed") {
         "Your desktop stopped the sharing.".into()
-    } else if message.contains("bind: Address already in use") {
+    } else if message.contains("bind: Address already in use")
+        // Windows words the reason in its own language. The address was just found, so it is good.
+        || (cfg!(windows) && message.contains("bind: "))
+    {
         "Cloudy is already sharing. Stop the other one first.".into()
     } else {
         format!("The stream stopped: {message}")
