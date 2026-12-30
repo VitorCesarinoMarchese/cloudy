@@ -11,6 +11,8 @@ struct NetworkOptions {
     Endpoint bind{};
     // The viewer reaches out to the host, for networks where only the host can be reached.
     bool viewer_connects = false;
+    // The parent decides who gets video, with lines on standard input.
+    bool parent_allows = false;
     // address is the command's address: the side that waits listens on it.
     Endpoint local(Endpoint address, SessionRole role) const {
         if (role == SessionRole::sender)
