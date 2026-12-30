@@ -127,6 +127,7 @@ Friends who watch you don't choose anything. Their Cloudy sees from your code ho
 | "Looking for your friend…" | Check that your friend is sharing and that both of you are online. If they made a new code, ask for it. |
 | "No direct connection yet" | Cloudy only sends video straight between your PCs, never through someone else's server. Some mobile, company and school networks don't allow that. Try another network on one side. |
 | "Your friend didn't let you in" | Ask them, then wait 30 seconds and try again. |
+| "You need the same version of Cloudy" | Both of you download the newest file. |
 | It stays on "Connecting…" with Tailscale | Check that your friend is sharing, that you accepted their PC on Tailscale, and that both PCs have Tailscale on. |
 | "That code is incomplete" | Copy the whole code again. It starts with `CLOUDY-`. |
 | "You didn't choose a screen" | Click **Share my screen** again, and accept when your desktop asks. |

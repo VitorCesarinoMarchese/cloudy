@@ -108,7 +108,7 @@ func number(sharer, viewer key.NodePublic, sharerNonce, viewerNonce string) stri
 	return fmt.Sprintf("%03d %03d", n/1000, n%1000)
 }
 
-var errVersion = errors.New("the other side has a different version of Cloudy")
+var errVersion = errors.New("You need the same version of Cloudy as your friend. Update both.")
 
 func (c *control) greetViewer(sharer, viewer key.NodePublic, own string) (theirs, number_ string, err error) {
 	nonce := newNonce()
@@ -130,6 +130,9 @@ func (c *control) greetSharer(sharer, viewer key.NodePublic, own string) (theirs
 	first, err := c.receive(handshakeTime)
 	if err != nil {
 		return
+	}
+	if first.Refused {
+		return "", "", errRefused
 	}
 	if first.Version != version {
 		return "", "", errVersion

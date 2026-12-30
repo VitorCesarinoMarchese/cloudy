@@ -17,6 +17,10 @@ Normally they also carry the data when no direct path is found. Cloudy never let
 - `cloudy-link` only starts to carry packets once the path is direct. If none is found, the app
   says **No direct connection yet** and keeps trying.
 
+Some routers give a connection another port if the other PC's first packet arrives too early, and then
+neither side reaches the other. With [`open-first.patch`](../link/open-first.patch), each side first sends
+a packet that travels only five hops. It opens the way out without reaching the other PC.
+
 So on some networks two friends can't connect at all. That is the price of the rule. Both sides
 behind strict company or mobile networks are the likely case, and IPv6 on both sides helps.
 
@@ -70,9 +74,9 @@ Tailcat carries packets of up to 1,232 bytes and Cloudy's reach 1,248, so the la
   stopping and returning.
 - Two PCs in one home, one of them with a firewall: 10 of 10 attempts were direct within about a second.
   Synthetic video at 30 FPS arrived without loss, and removing the viewer ended it at once.
-- An earlier prototype with the same rule, between two PCs on two networks: IPv6 was direct 7 of 7
-  times, IPv4 alone 8 of 12. The failed ones sent no video. The prototype also discarded a message that
-  helps to connect, which is fixed, so the numbers may be better now.
+- Two PCs on two networks, one of them behind a phone: 10 of 10 attempts were direct with IPv6, in about
+  1.3 seconds. With IPv4 only, `open-first.patch` raised it from 2 of 5 to 12 of 12, in at most 2 seconds.
+  Synthetic video at 30 FPS arrived without loss, and removing the viewer ended it.
 
-Not tested yet: this version between two networks, a friend's own PC, and Windows, where CI
-builds it and runs its tests. Tailcat is new, and nobody independent has reviewed Cloudy's use of it.
+Not tested yet: a friend's own PC, two phone networks, and Windows, where CI builds it
+and runs its tests. Tailcat is new, and nobody independent has reviewed Cloudy's use of it.

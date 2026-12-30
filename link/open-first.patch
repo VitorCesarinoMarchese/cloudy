@@ -1,0 +1,160 @@
+Helps two PCs behind home and phone routers to reach each other directly over IPv4. See openFirst.
+
+diff -urN a/wgengine/magicsock/magicsock.go b/wgengine/magicsock/magicsock.go
+--- a/wgengine/magicsock/magicsock.go
++++ b/wgengine/magicsock/magicsock.go
+@@ -404,6 +404,8 @@
+ 	// rebinds.
+ 	lastErrRebind syncs.AtomicValue[time.Time]
+ 
++	openers openers // See openfirst.go.
++
+ 	// appliedDisableUDPGRO and appliedDisableUDPGSO cache the last UDP offload
+ 	// controlknobs values we reacted to. They are compared against the live
+ 	// knob values during netmap updates so we can detect a control-plane
+@@ -1650,6 +1652,9 @@
+ 	if !hasUDPTransport {
+ 		return false, errNoUDP
+ 	}
++	if isDisco && c.openFirst(ipp, b) {
++		return true, nil
++	}
+ 	sent, err = c.sendUDPStd(ipp, b)
+ 	if err != nil {
+ 		if isGeneveEncap {
+diff -urN a/wgengine/magicsock/openfirst.go b/wgengine/magicsock/openfirst.go
+--- a/wgengine/magicsock/openfirst.go
++++ b/wgengine/magicsock/openfirst.go
+@@ -0,0 +1,71 @@
++package magicsock
++
++import (
++	"bytes"
++	"net/netip"
++	"sync"
++	"time"
++)
++
++const (
++	openerHops   = 5 // Past the routers of this PC's network, but not as far as the other PC's.
++	openerWait   = 500 * time.Millisecond
++	openerForget = 30 * time.Second // Routers forget too.
++)
++
++type opening struct{ ready, last time.Time }
++
++// openers remembers which addresses this PC's routers already expect packets from.
++type openers struct {
++	mu sync.Mutex
++	to map[netip.AddrPort]opening
++}
++
++// wait returns how long the next packet to addr has to wait, and whether to open the way first.
++func (o *openers) wait(addr netip.AddrPort, now time.Time) (wait time.Duration, open bool) {
++	ip := addr.Addr()
++	if !ip.Is4() || ip.IsPrivate() || ip.IsLoopback() || ip.IsLinkLocalUnicast() {
++		return 0, false // No router changes the port on the way there.
++	}
++	o.mu.Lock()
++	defer o.mu.Unlock()
++	for other, s := range o.to {
++		if now.Sub(s.last) > openerForget {
++			delete(o.to, other)
++		}
++	}
++	s, known := o.to[addr]
++	if !known {
++		s.ready = now.Add(openerWait)
++	}
++	s.last = now
++	if o.to == nil {
++		o.to = map[netip.AddrPort]opening{}
++	}
++	o.to[addr] = s
++	return max(0, s.ready.Sub(now)), !known
++}
++
++// openFirst reports whether it took over sending b. Some routers give a connection another port if
++// the other PC's first packet arrives before this PC sent one. Then neither side reaches the
++// other. So each side first sends a packet that only gets past its own routers.
++func (c *Conn) openFirst(addr netip.AddrPort, b []byte) bool {
++	wait, open := c.openers.wait(addr, time.Now())
++	if open {
++		// Another packet that leaves at this moment can be lost too. All of them can be resent.
++		if c.pconn4.controlEach(func(fd uintptr) error { return setHops(fd, openerHops) }) == nil {
++			c.sendUDPStd(addr, []byte{0})
++		}
++		c.pconn4.controlEach(func(fd uintptr) error { return setHops(fd, 64) })
++	}
++	if wait == 0 {
++		return false
++	}
++	b = bytes.Clone(b)
++	time.AfterFunc(wait, func() {
++		if !c.closing.Load() {
++			c.sendUDPStd(addr, b)
++		}
++	})
++	return true
++}
+diff -urN a/wgengine/magicsock/openfirst_other.go b/wgengine/magicsock/openfirst_other.go
+--- a/wgengine/magicsock/openfirst_other.go
++++ b/wgengine/magicsock/openfirst_other.go
+@@ -0,0 +1,9 @@
++//go:build !windows
++
++package magicsock
++
++import "syscall"
++
++func setHops(fd uintptr, hops int) error {
++	return syscall.SetsockoptInt(int(fd), syscall.IPPROTO_IP, syscall.IP_TTL, hops)
++}
+diff -urN a/wgengine/magicsock/openfirst_test.go b/wgengine/magicsock/openfirst_test.go
+--- a/wgengine/magicsock/openfirst_test.go
++++ b/wgengine/magicsock/openfirst_test.go
+@@ -0,0 +1,33 @@
++package magicsock
++
++import (
++	"net/netip"
++	"testing"
++	"time"
++)
++
++func TestOpeners(t *testing.T) {
++	var o openers
++	start := time.Now()
++	for _, step := range []struct {
++		to   string
++		at   time.Duration
++		wait time.Duration
++		open bool
++	}{
++		{"192.0.2.1:1", 0, openerWait, true},
++		{"192.0.2.1:1", openerWait / 5, openerWait * 4 / 5, false},
++		{"192.0.2.1:2", openerWait, openerWait, true}, // Another port is another way.
++		{"192.0.2.1:1", openerWait, 0, false},
++		{"192.0.2.1:1", openerForget, 0, false},
++		{"192.0.2.1:1", 3 * openerForget, openerWait, true},
++		{"192.168.0.2:1", 0, 0, false},
++		{"127.0.0.1:1", 0, 0, false},
++		{"[2001:db8::1]:1", 0, 0, false},
++	} {
++		wait, open := o.wait(netip.MustParseAddrPort(step.to), start.Add(step.at))
++		if wait != step.wait || open != step.open {
++			t.Errorf("%+v: got %v, %v", step, wait, open)
++		}
++	}
++}
+diff -urN a/wgengine/magicsock/openfirst_windows.go b/wgengine/magicsock/openfirst_windows.go
+--- a/wgengine/magicsock/openfirst_windows.go
++++ b/wgengine/magicsock/openfirst_windows.go
+@@ -0,0 +1,7 @@
++package magicsock
++
++import "syscall"
++
++func setHops(fd uintptr, hops int) error {
++	return syscall.SetsockoptInt(syscall.Handle(fd), syscall.IPPROTO_IP, syscall.IP_TTL, hops)
++}
