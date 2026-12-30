@@ -7,12 +7,12 @@
 #include <iostream>
 #include <thread>
 #include <vector>
-int h264_synthetic_main(int argc, char **argv, const larp::NetworkOptions &network) {
-    using namespace larp;
+int h264_synthetic_main(int argc, char **argv, const cloudy::NetworkOptions &network) {
+    using namespace cloudy;
     const auto options = encoder_options(argc, argv, preview_limit);
     if (argc < 6)
         throw std::invalid_argument(
-            "Usage: larp-host --h264-synthetic IPv4 PORT FRAMES FPS "
+            "Usage: cloudy-host --h264-synthetic IPv4 PORT FRAMES FPS "
             "[--size WxH] [--intra] [--codec software|nvidia|vaapi] [--adaptive KBPS] "
             "[--key-file PATH] [--bind IPv4 | --listen]");
     const auto destination =

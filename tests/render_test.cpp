@@ -55,7 +55,7 @@ int main() {
         require(SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "dummy", SDL_HINT_OVERRIDE),
                 "cannot select dummy video");
         {
-            larp::VideoWindow preview;
+            cloudy::VideoWindow preview;
             auto *native = window();
             require(SDL_SetWindowSize(native, 12, 12), "cannot resize window");
             require(preview.poll(), "window closed before first frame");
@@ -96,10 +96,10 @@ int main() {
             pixel(native, 10, 5, {20, 80, 190});
             pixel(native, 1, 5, {0, 0, 0});
             for (const auto invalid :
-                 {larp::RawFrameView{0, 1, replacement}, larp::RawFrameView{1, 0, replacement},
-                  larp::RawFrameView{4097, 1, replacement},
-                  larp::RawFrameView{1, 2161, replacement},
-                  larp::RawFrameView{2, 1, replacement}}) {
+                 {cloudy::RawFrameView{0, 1, replacement}, cloudy::RawFrameView{1, 0, replacement},
+                  cloudy::RawFrameView{4097, 1, replacement},
+                  cloudy::RawFrameView{1, 2161, replacement},
+                  cloudy::RawFrameView{2, 1, replacement}}) {
                 bool rejected = false;
                 try {
                     preview.present(invalid);
@@ -113,16 +113,16 @@ int main() {
             const std::vector<std::uint8_t> luma(6 * 4, 82), blue(4 * 2, 90), red(4 * 2, 240);
             const std::vector<std::uint8_t> chroma{90, 240, 90, 240, 90, 240,
                                                    90, 240, 90, 240, 90, 240};
-            for (const auto &video : {larp::VideoFrame{4,
-                                                       4,
-                                                       larp::PlaneLayout::i420,
-                                                       {luma.data(), blue.data(), red.data()},
-                                                       {6, 4, 4}},
-                                      larp::VideoFrame{4,
-                                                       4,
-                                                       larp::PlaneLayout::nv12,
-                                                       {luma.data(), chroma.data(), nullptr},
-                                                       {6, 6, 0}}}) {
+            for (const auto &video : {cloudy::VideoFrame{4,
+                                                         4,
+                                                         cloudy::PlaneLayout::i420,
+                                                         {luma.data(), blue.data(), red.data()},
+                                                         {6, 4, 4}},
+                                      cloudy::VideoFrame{4,
+                                                         4,
+                                                         cloudy::PlaneLayout::nv12,
+                                                         {luma.data(), chroma.data(), nullptr},
+                                                         {6, 6, 0}}}) {
                 preview.present(video);
                 near_pixel(native, 10, 5, {255, 0, 0});
                 pixel(native, 1, 5, {0, 0, 0});
@@ -131,7 +131,7 @@ int main() {
             require(!preview.poll() && !preview.poll(), "close must stay closed");
         }
         for (int iteration = 0; iteration < 8; ++iteration) {
-            larp::VideoWindow preview;
+            cloudy::VideoWindow preview;
             auto *native = window();
             const std::array pixels{std::byte{41}, std::byte{102}, std::byte{203}};
             preview.present({1, 1, pixels});

@@ -2,7 +2,7 @@
 #include "media/pixels.hpp"
 #include <algorithm>
 #include <array>
-namespace larp {
+namespace cloudy {
 // Shrinks an adaptive stream that has too few bits for its picture. A keyframe must fit
 // in about 133 ms of bitrate. Below half a bit per pixel and second, H.264 cannot do that
 // even at its coarsest setting, and leaves most of the picture blank.
@@ -34,4 +34,4 @@ class StreamSize {
         return step_ ? scaled(full, step_) : full;
     }
 };
-} // namespace larp
+} // namespace cloudy

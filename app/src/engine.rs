@@ -9,21 +9,21 @@ use std::{
     time::Duration,
 };
 
-/// The programs sit next to this one. LARP_BIN points elsewhere during development.
+/// The programs sit next to this one. CLOUDY_BIN points elsewhere during development.
 pub fn program(name: &str) -> Result<PathBuf, String> {
-    let directory = match std::env::var_os("LARP_BIN") {
+    let directory = match std::env::var_os("CLOUDY_BIN") {
         Some(path) => PathBuf::from(path),
         None => std::env::current_exe()
             .ok()
             .and_then(|path| path.parent().map(Into::into))
-            .ok_or("LARP can't find its own folder.")?,
+            .ok_or("Cloudy can't find its own folder.")?,
     };
     let path = directory.join(format!("{name}{}", std::env::consts::EXE_SUFFIX));
     if path.is_file() {
         Ok(path)
     } else {
         Err(format!(
-            "LARP is missing a file: {}. Install it again.",
+            "Cloudy is missing a file: {}. Install it again.",
             path.display()
         ))
     }
@@ -88,7 +88,7 @@ impl Process {
     /// Lines printed since the last call, without waiting.
     pub fn lines(&mut self) -> Vec<String> {
         let lines: Vec<_> = self.lines.try_iter().collect();
-        if std::env::var_os("LARP_LOG").is_some() {
+        if std::env::var_os("CLOUDY_LOG").is_some() {
             lines.iter().for_each(|line| eprintln!("{line}"));
         }
         // The video encoder logs here too, and never the reason for stopping.
@@ -152,7 +152,7 @@ pub fn value(line: &str, label: &str) -> Option<u64> {
 
 /// The fastest encoder that works here, found by encoding one picture with each.
 pub fn best_codec() -> Result<&'static str, String> {
-    let host = program("larp-host")?;
+    let host = program("cloudy-host")?;
     for codec in ["nvidia", "vaapi", "software"] {
         // The picture goes to this machine's discard port, where nothing listens.
         let works = quiet(&host)
@@ -175,7 +175,7 @@ pub fn best_codec() -> Result<&'static str, String> {
             return Ok(codec);
         }
     }
-    Err("LARP can't encode video on this computer.".into())
+    Err("Cloudy can't encode video on this computer.".into())
 }
 
 #[cfg(test)]

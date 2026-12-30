@@ -40,7 +40,7 @@ class Run:
         self.files = []
         self.serial = 0
         self.key = directory / 'session.key'
-        subprocess.run([str(build / 'larp-keygen'), str(self.key)], check=True,
+        subprocess.run([str(build / 'cloudy-keygen'), str(self.key)], check=True,
                        stdout=subprocess.DEVNULL)
         if os.name != 'nt':
             require(self.key.stat().st_mode & 0o777 == 0o600, 'key permissions differ from 0600')
@@ -57,7 +57,7 @@ class Run:
 
     def client(self, seconds, port=0, peer='127.0.0.1', key=None, raw=False):
         mode = [] if raw else (['--view-h264'] if self.view else ['--h264'])
-        arguments = [str(self.build / 'larp-client'), *mode, '127.0.0.1', str(port), str(seconds)]
+        arguments = [str(self.build / 'cloudy-client'), *mode, '127.0.0.1', str(port), str(seconds)]
         if not self.view and not raw:
             arguments.append(str(self.directory / f'snapshot-{self.serial}.ppm'))
         arguments += ['--key-file', str(key or self.key), '--peer', peer]
@@ -73,7 +73,7 @@ class Run:
             time.sleep(0.01)
 
     def host(self, destination, frames, fps=30, key=None):
-        return self.start([str(self.build / 'larp-host'), '--h264-synthetic', destination[0],
+        return self.start([str(self.build / 'cloudy-host'), '--h264-synthetic', destination[0],
                            str(destination[1]), str(frames), str(fps), '--adaptive', '2000',
                            '--key-file', str(key or self.key)])
 
@@ -153,7 +153,7 @@ class Proxy:
                             self.socket.sendto(changed, self.receiver)
                             self.socket.sendto(data, self.receiver)
                             self.socket.sendto(data, self.receiver)
-                            self.socket.sendto(b'LARP' + bytes(40), self.receiver)
+                            self.socket.sendto(b'Cloudy' + bytes(40), self.receiver)
                             self.socket.sendto(bytes(1249), self.receiver)
                             continue
                         if self.inject and not self.reordered:
@@ -248,11 +248,11 @@ def network_outage(run, seconds, reconnects):
 
 def reject_keys(run):
     original = run.key.read_bytes()
-    result = subprocess.run([str(run.build / 'larp-keygen'), str(run.key)], capture_output=True)
+    result = subprocess.run([str(run.build / 'cloudy-keygen'), str(run.key)], capture_output=True)
     failed(result)
     require(run.key.read_bytes() == original, 'keygen overwrote an existing key')
     other = run.directory / 'wrong.key'
-    subprocess.run([str(run.build / 'larp-keygen'), str(other)], check=True, stdout=subprocess.DEVNULL)
+    subprocess.run([str(run.build / 'cloudy-keygen'), str(other)], check=True, stdout=subprocess.DEVNULL)
     client, client_log, receiver = run.client(6)
     host, host_log = run.host(receiver, 1, key=other)
     foreign_client, foreign_log, foreign_receiver = run.client(6, peer='127.0.0.2')
@@ -272,19 +272,19 @@ def reject_keys(run):
         other.unlink()
         if os.name == 'nt' and permission == 0o600:
             # Keep the owner-only permissions that keygen sets, and change only the size.
-            subprocess.run([str(run.build / 'larp-keygen'), str(other)], check=True,
+            subprocess.run([str(run.build / 'cloudy-keygen'), str(other)], check=True,
                            stdout=subprocess.DEVNULL)
         other.write_bytes(content)
         if os.name == 'nt' and permission == 0o644:
             subprocess.run(['icacls', str(other), '/grant', '*S-1-1-0:R'], check=True,
                            stdout=subprocess.DEVNULL)  # Everyone.
         other.chmod(permission)
-        result = subprocess.run([str(run.build / 'larp-client'), '127.0.0.1', '0', '1',
+        result = subprocess.run([str(run.build / 'cloudy-client'), '127.0.0.1', '0', '1',
                                  '--key-file', str(other), '--peer', '127.0.0.1'], capture_output=True)
         failed(result, '32-byte regular file')
     for args in [['--key-file', str(run.key)], ['--peer', '127.0.0.1'],
                  ['--key-file', str(run.key), '--peer', '127.0.0.1', '--peer', '127.0.0.1']]:
-        result = subprocess.run([str(run.build / 'larp-client'), '127.0.0.1', '0', '1', *args], capture_output=True)
+        result = subprocess.run([str(run.build / 'cloudy-client'), '127.0.0.1', '0', '1', *args], capture_output=True)
         failed(result)
     alias = run.directory / 'alias.key'
     alias.symlink_to(run.key)
@@ -293,7 +293,7 @@ def reject_keys(run):
         unusual.append(run.directory / 'pipe.key')
         os.mkfifo(unusual[-1])
     for path in unusual:
-        result = subprocess.run([str(run.build / 'larp-client'), '127.0.0.1', '0', '1',
+        result = subprocess.run([str(run.build / 'cloudy-client'), '127.0.0.1', '0', '1',
                                  '--key-file', str(path), '--peer', '127.0.0.1'],
                                 capture_output=True, timeout=2)
         failed(result)
@@ -304,7 +304,7 @@ def raw_heartbeat(run):
     client, client_log, receiver = run.client(4, raw=True)
     proxy = Proxy(receiver)
     try:
-        host, host_log = run.start([str(run.build / 'larp-host'), proxy.address[0],
+        host, host_log = run.start([str(run.build / 'cloudy-host'), proxy.address[0],
                                    str(proxy.address[1]), '4', '16384', '1',
                                    '--key-file', str(run.key)])
         host_text = run.finish(host, host_log)
@@ -323,16 +323,16 @@ def viewer_connects(run):
         probe.bind(('127.0.0.1', 0))
         port = probe.getsockname()[1]
     other = run.directory / 'uninvited.key'
-    subprocess.run([str(run.build / 'larp-keygen'), str(other)], check=True, stdout=subprocess.DEVNULL)
+    subprocess.run([str(run.build / 'cloudy-keygen'), str(other)], check=True, stdout=subprocess.DEVNULL)
 
     def host(frames):
-        return run.start([str(run.build / 'larp-host'), '--h264-synthetic', '127.0.0.1', str(port),
+        return run.start([str(run.build / 'cloudy-host'), '--h264-synthetic', '127.0.0.1', str(port),
                           str(frames), '30', '--adaptive', '2000', '--listen', '--key-file', str(run.key)])
 
     def viewer(seconds, key=None):
         mode = ['--view-h264'] if run.view else ['--h264']
         image = [] if run.view else [str(run.directory / f'called-{run.serial}.ppm')]
-        return run.start([str(run.build / 'larp-client'), *mode, '127.0.0.1', str(port), str(seconds),
+        return run.start([str(run.build / 'cloudy-client'), *mode, '127.0.0.1', str(port), str(seconds),
                           *image, '--connect', '--key-file', str(key or run.key)])
 
     first_host, first_log = host(180)
@@ -356,9 +356,9 @@ def viewer_connects(run):
     text = run.finish(stayer, stayer_log, timeout=20)
     require(count(text, 'Sessions') == 2 and count(text, 'Corrupt') == 0, text)
     require(count(text, 'Validated') >= before + 50, text)
-    for program, arguments in [('larp-host', ['--listen']), ('larp-client', ['--connect']),
-                               ('larp-host', ['--listen', '--key-file', str(run.key), '--bind', '127.0.0.1']),
-                               ('larp-client', ['--connect', '--key-file', str(run.key), '--peer', '127.0.0.1'])]:
+    for program, arguments in [('cloudy-host', ['--listen']), ('cloudy-client', ['--connect']),
+                               ('cloudy-host', ['--listen', '--key-file', str(run.key), '--bind', '127.0.0.1']),
+                               ('cloudy-client', ['--connect', '--key-file', str(run.key), '--peer', '127.0.0.1'])]:
         failed(subprocess.run([str(run.build / program), '127.0.0.1', str(port), '1', *arguments],
                               capture_output=True, timeout=5), arguments[0])
     print('PASS: viewers connected to a waiting host; a new viewer and a restarted host recovered, '
@@ -370,7 +370,7 @@ def main():
     parser.add_argument('build', type=pathlib.Path)
     parser.add_argument('--view', action='store_true', help='verify presentation using SDL dummy display')
     args = parser.parse_args()
-    with tempfile.TemporaryDirectory(prefix='larp-secure-') as temporary:
+    with tempfile.TemporaryDirectory(prefix='cloudy-secure-') as temporary:
         run = Run(args.build.resolve(), pathlib.Path(temporary), args.view)
         try:
             sender_restart(run)

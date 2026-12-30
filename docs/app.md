@@ -1,8 +1,8 @@
-# The LARP app
+# The Cloudy app
 
 The app in [`app/`](../app/) shares a screen or shows a friend's, without a terminal. It is
-written in Rust with [egui](https://github.com/emilk/egui). It runs `larp-host`
-to capture and send, and `larp-client` to receive and decode, and draws the video itself.
+written in Rust with [egui](https://github.com/emilk/egui). It runs `cloudy-host`
+to capture and send, and `cloudy-client` to receive and decode, and draws the video itself.
 
 ![One copy of the app sharing, and another showing the video](images/app.png)
 
@@ -31,33 +31,34 @@ One friend can watch at a time. There is no sound.
 
 ## Build it
 
-It needs a stable Rust toolchain, 1.95 or newer. Build LARP first, as in the
+It needs a stable Rust toolchain, 1.95 or newer. Build Cloudy first, as in the
 [README](../README.md#build-and-test), then:
 
 ```sh
 cargo build --release --manifest-path app/Cargo.toml
-LARP_BIN=$PWD/build-release ./app/target/release/larp
+CLOUDY_BIN=$PWD/build-release ./app/target/release/cloudy
 ```
 
-Set `LARP_LOG=1` to also print the programs' status lines. `LARP_BIN` is the folder that holds `larp-host`, `larp-client`, and `larp-keygen`. Without
+Set `CLOUDY_LOG=1` to also print the programs' status lines. `CLOUDY_BIN` is the folder that holds `cloudy-host`, `cloudy-client`, and `cloudy-keygen`. Without
 it, the app looks in its own folder.
 
 ## How it works
 
-- **The code** is `LARP-` and then Base64 of a version, the host's Tailscale IPv4 address, its
+- **The code** is `CLOUDY-` and then Base64 of a version, the host's Tailscale IPv4 address, its
   port, the 32-byte [session key](sessions.md), and a checksum. Anyone who has it and can
   reach the PC on Tailscale can watch, so treat it like a password.
-- **Keys** are files that only the user can read, in `~/.config/larp`, or
-  `%LOCALAPPDATA%\larp` on Windows.
+- **Keys** are files that only the user can read, in `~/.config/cloudy`, or
+  `%LOCALAPPDATA%\cloudy` on Windows. The app moves a `larp` folder from before the rename there,
+  and codes that start with `LARP-` still work.
 - **The viewer connects to the host**, because a PC shared through Tailscale can answer
   connections but not start them. See
   [the session guide](sessions.md#let-the-viewer-connect-to-you).
-- **The video** comes from `larp-client --pipe-h264`, which decodes in software and writes each
+- **The video** comes from `cloudy-client --pipe-h264`, which decodes in software and writes each
   picture to its standard output. The app draws it with OpenGL. If the app is busy, a newer
   picture replaces the one that is waiting, so delay cannot build up.
 - **The encoder** is the first of NVENC, VAAPI, and software that can encode a test picture.
-- **Nothing keeps running** after the app ends. `--stop-on-eof` makes `larp-host` and
-  `larp-client` exit when their standard input closes, which happens even if the app crashes.
+- **Nothing keeps running** after the app ends. `--stop-on-eof` makes `cloudy-host` and
+  `cloudy-client` exit when their standard input closes, which happens even if the app crashes.
 
 ## Look
 
@@ -73,13 +74,13 @@ Measured at 1080p60 on one laptop, with an off-screen Wayland display and a movi
 
 | | CPU, share of one core | Pictures drawn |
 |---|---|---|
-| `larp-client --view-h264` | 10% | about 60 per second |
-| The app and its `larp-client` | 11% + 12% | 718 of 720 |
+| `cloudy-client --view-h264` | 10% | about 60 per second |
+| The app and its `cloudy-client` | 11% + 12% | 718 of 720 |
 
-Handing a picture from `larp-client` to the app and drawing it took 9.9 ms on average and at
+Handing a picture from `cloudy-client` to the app and drawing it took 9.9 ms on average and at
 most 18.8 ms. It starts near 2.5 ms and grows as the clocks of the stream and the display
 drift apart. When ten pictures in a row have waited more than 8 ms, the app leaves out one redraw
-to catch up. `larp-client --view-h264` has no such step, so it remains the faster viewer.
+to catch up. `cloudy-client --view-h264` has no such step, so it remains the faster viewer.
 
 ## What has been tested
 

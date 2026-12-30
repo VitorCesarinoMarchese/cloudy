@@ -4,7 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
-namespace larp {
+namespace cloudy {
 struct Dimensions {
     std::uint32_t width, height;
     bool operator==(const Dimensions &) const = default;
@@ -79,4 +79,4 @@ inline bool copy_rgb(PackedPixels source, std::span<std::byte> target, Dimension
     }
     return true;
 }
-} // namespace larp
+} // namespace cloudy

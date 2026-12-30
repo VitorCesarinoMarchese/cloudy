@@ -7,7 +7,7 @@
             throw std::runtime_error(#x);                                                          \
     } while (false)
 int main() {
-    using namespace larp;
+    using namespace cloudy;
     UdpSocket receiver(Endpoint::parse("127.0.0.1", 0));
     UdpSocket sender(Endpoint::parse("127.0.0.1", 0));
     std::array<std::byte, 1201> out{};

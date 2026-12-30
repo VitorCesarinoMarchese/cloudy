@@ -1,23 +1,23 @@
 # NVIDIA H.264 backends
 
-Milestone 5 implements NVENC encoding and NVDEC decoding. Functional tests and Tailscale transfers pass, including a captured desktop preview. The NVIDIA driver leaks small, fixed amounts of memory per process and per encoder session, also outside L.A.R.P. On 2026-12-28 the milestone was closed with that leak as a documented exception to the project's no-leaks requirement. Nothing is suppressed: the hardware tests still fail under LeakSanitizer. Earlier sections below were written while the milestone was open.
+Milestone 5 implements NVENC encoding and NVDEC decoding. Functional tests and Tailscale transfers pass, including a captured desktop preview. The NVIDIA driver leaks small, fixed amounts of memory per process and per encoder session, also outside Cloudy On 2026-12-28 the milestone was closed with that leak as a documented exception to the project's no-leaks requirement. Nothing is suppressed: the hardware tests still fail under LeakSanitizer. Earlier sections below were written while the milestone was open.
 
 ## Build and select a codec
 
-The normal build still needs only the FFmpeg development libraries. NVIDIA operation additionally requires a compatible GPU, driver, and an FFmpeg build with NVENC and CUDA hardware decoding. L.A.R.P. does not require CUDA SDK headers or link directly to CUDA. FFmpeg loads the driver libraries at runtime.
+The normal build still needs only the FFmpeg development libraries. NVIDIA operation additionally requires a compatible GPU, driver, and an FFmpeg build with NVENC and CUDA hardware decoding. Cloudy does not require CUDA SDK headers or link directly to CUDA. FFmpeg loads the driver libraries at runtime.
 
 Software remains the default. Append `--codec nvidia` to an H.264 host or client command to request hardware explicitly. Initialization errors stop the requested operation rather than silently selecting software. Use `--codec software` for the software fallback.
 
 On the Intel receiver, `receiver-host`:
 
 ```sh
-./build-release/larp-client --h264 192.0.2.10 5000 60 /tmp/nvenc-preview.ppm --codec software
+./build-release/cloudy-client --h264 192.0.2.10 5000 60 /tmp/nvenc-preview.ppm --codec software
 ```
 
 On the NVIDIA development machine:
 
 ```sh
-./build-release/larp-host --h264 192.0.2.10 5000 30 10 --codec nvidia
+./build-release/cloudy-host --h264 192.0.2.10 5000 30 10 --codec nvidia
 ```
 
 Confirm that the receiver prints `Listening` before starting capture. Select a monitor in the desktop portal. The host prints `Encoder: h264_nvenc` after initialization. To avoid the chooser, use `--h264-synthetic` with a frame count in place of capture duration.
@@ -25,13 +25,13 @@ Confirm that the receiver prints `Listening` before starting capture. Select a m
 To test NVDEC, reverse the direction. Start this client on the development machine:
 
 ```sh
-./build-release/larp-client --h264 192.0.2.20 5000 20 /tmp/nvdec-preview.ppm --codec nvidia
+./build-release/cloudy-client --h264 192.0.2.20 5000 20 /tmp/nvdec-preview.ppm --codec nvidia
 ```
 
 Then run this host on `receiver-host`:
 
 ```sh
-./build-release/larp-host --h264-synthetic 192.0.2.20 5000 300 30 --codec software
+./build-release/cloudy-host --h264-synthetic 192.0.2.20 5000 300 30 --codec software
 ```
 
 The client prints `Decoder: h264+nvdec`. Its decoder requires CUDA output frames before downloading them to RGB. Restart the receiver between host sessions. The optional frame timeout still precedes the final `--codec` option. Raw and byte-pattern modes do not accept codec selection.
@@ -50,8 +50,8 @@ The client resets decoder state after a rejected compressed frame. `avcodec_flus
 
 ## Encoding the screen without the CPU
 
-`larp-host --h264 ... --codec nvidia` keeps a captured picture in GPU memory. Before, the
-compositor copied each one to normal memory, and LARP converted it there and uploaded it.
+`cloudy-host --h264 ... --codec nvidia` keeps a captured picture in GPU memory. Before, the
+compositor copied each one to normal memory, and Cloudy converted it there and uploaded it.
 
 1. `nvidia_import_modifiers` lists the buffer layouts that this GPU can import. PipeWire
    offers them to the compositor, which picks one.
@@ -107,7 +107,7 @@ opened before that. Process memory grew by 36 KiB between the 100th and the 600t
 Enable hardware tests explicitly on an NVIDIA machine:
 
 ```sh
-cmake -S . -B build-release -DCMAKE_BUILD_TYPE=Release -DLARP_TEST_NVIDIA=ON
+cmake -S . -B build-release -DCMAKE_BUILD_TYPE=Release -DCLOUDY_TEST_NVIDIA=ON
 cmake --build build-release -j2
 ctest --test-dir build-release --output-on-failure
 ```
@@ -131,8 +131,8 @@ The capture run lasted 30 seconds at a requested 10 FPS. It sent 3,576 packets w
 ## Sustained memory measurements
 
 ```sh
-python3 benchmarks/rss.py ./build-release/larp-codec-bench 15000 software software
-python3 benchmarks/rss.py --gpu ./build-release/larp-codec-bench 15000 nvidia nvidia
+python3 benchmarks/rss.py ./build-release/cloudy-codec-bench 15000 software software
+python3 benchmarks/rss.py --gpu ./build-release/cloudy-codec-bench 15000 nvidia nvidia
 ```
 
 `--gpu` samples per-process GPU memory through `nvidia-smi` once per second. RSS is sampled every 200 ms after two seconds. Both samplers retain aggregates rather than a growing sample list.
@@ -157,7 +157,7 @@ The installed NVIDIA driver is 615.71.09. Unmodified ASan settings prevent CUDA 
 All 14 software tests pass with normal ASan, LeakSanitizer, and UBSan settings:
 
 ```sh
-cmake -S . -B build-sanitize -DCMAKE_BUILD_TYPE=Debug -DLARP_SANITIZE=ON -DLARP_TEST_NVIDIA=ON
+cmake -S . -B build-sanitize -DCMAKE_BUILD_TYPE=Debug -DCLOUDY_SANITIZE=ON -DCLOUDY_TEST_NVIDIA=ON
 cmake --build build-sanitize -j2
 ASAN_OPTIONS=detect_leaks=1 ctest --test-dir build-sanitize -LE nvidia --output-on-failure
 ```
@@ -171,14 +171,14 @@ ASAN_OPTIONS=detect_leaks=1:protect_shadow_gap=0 ctest --test-dir build-sanitize
 Two diagnostic executables isolate dependency allocations:
 
 ```sh
-ASAN_OPTIONS=detect_leaks=1:protect_shadow_gap=0 ./build-sanitize/larp-cuda-init
-ASAN_OPTIONS=detect_leaks=1:protect_shadow_gap=0 ./build-sanitize/larp-nvenc-sessions 1
-ASAN_OPTIONS=detect_leaks=1:protect_shadow_gap=0 ./build-sanitize/larp-nvenc-sessions 10
+ASAN_OPTIONS=detect_leaks=1:protect_shadow_gap=0 ./build-sanitize/cloudy-cuda-init
+ASAN_OPTIONS=detect_leaks=1:protect_shadow_gap=0 ./build-sanitize/cloudy-nvenc-sessions 1
+ASAN_OPTIONS=detect_leaks=1:protect_shadow_gap=0 ./build-sanitize/cloudy-nvenc-sessions 10
 ```
 
-`larp-cuda-init` links no FFmpeg or L.A.R.P. codec code. It loads `libcuda.so.1`, calls `cuInit`, and closes the library through RAII. LeakSanitizer reports 183 bytes in four driver allocations.
+`cloudy-cuda-init` links no FFmpeg or Cloudy codec code. It loads `libcuda.so.1`, calls `cuInit`, and closes the library through RAII. LeakSanitizer reports 183 bytes in four driver allocations.
 
-`larp-nvenc-sessions` opens and frees FFmpeg NVENC contexts without allocating application frames, sending packets, or using L.A.R.P.'s codec implementation. One empty session reports 279 bytes in six allocations. Ten report 1,143 bytes in 24 allocations. The difference is 96 bytes per empty encoder lifecycle, beyond the CUDA initialization baseline. Stacks include the driver's condition-variable path. NVIDIA's forum records [similar encoder-session leaks](https://forums.developer.nvidia.com/t/memory-leak-in-nvencopenencodesessionex/254738), but the local probes are the evidence for this installed driver.
+`cloudy-nvenc-sessions` opens and frees FFmpeg NVENC contexts without allocating application frames, sending packets, or using Cloudy's codec implementation. One empty session reports 279 bytes in six allocations. Ten report 1,143 bytes in 24 allocations. The difference is 96 bytes per empty encoder lifecycle, beyond the CUDA initialization baseline. Stacks include the driver's condition-variable path. NVIDIA's forum records [similar encoder-session leaks](https://forums.developer.nvidia.com/t/memory-leak-in-nvencopenencodesessionex/254738), but the local probes are the evidence for this installed driver.
 
 An independent FFmpeg CLI NVDEC run, with the ASan runtime preloaded, also reports 231 bytes in five allocations. Reproduction commands are in [the measurement log](../benchmarks/results/milestone-five-nvidia.log).
 

@@ -8,7 +8,7 @@
 #include <iostream>
 #include <random>
 #include <thread>
-namespace larp {
+namespace cloudy {
 class AdaptiveSender {
     SessionSocket &socket_;
     Endpoint destination_;
@@ -167,4 +167,4 @@ class AdaptiveSender {
         } while (true);
     }
 };
-} // namespace larp
+} // namespace cloudy

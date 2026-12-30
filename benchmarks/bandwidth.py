@@ -154,14 +154,14 @@ def run(build, queue_bytes, output, cycles=1, cpu_load=False, max_rss_growth=Non
     frames = duration * 30
     link = BandwidthLink(phases, queue_bytes)
     samples = []
-    with tempfile.TemporaryDirectory(prefix='larp-bandwidth-') as temporary:
+    with tempfile.TemporaryDirectory(prefix='cloudy-bandwidth-') as temporary:
         directory = pathlib.Path(temporary)
         host_path, client_path = directory / 'host.log', directory / 'client.log'
         with host_path.open('w') as host_log, client_path.open('w') as client_log, \
                 socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as proxy:
             proxy.bind(('127.0.0.1', 0))
             proxy.settimeout(0.001)
-            client = subprocess.Popen([str(build / 'larp-client'), '--h264', '127.0.0.1', '0',
+            client = subprocess.Popen([str(build / 'cloudy-client'), '--h264', '127.0.0.1', '0',
                                        str(duration + 5), str(directory / 'frame.ppm')],
                                       stdout=client_log, stderr=subprocess.STDOUT)
             host = load = None
@@ -177,7 +177,7 @@ def run(build, queue_bytes, output, cycles=1, cpu_load=False, max_rss_growth=Non
                     time.sleep(0.01)
                 receiver = ('127.0.0.1', int(match[1]))
                 started = time.monotonic()
-                host = subprocess.Popen([str(build / 'larp-host'), '--h264-synthetic', '127.0.0.1',
+                host = subprocess.Popen([str(build / 'cloudy-host'), '--h264-synthetic', '127.0.0.1',
                                          str(proxy.getsockname()[1]), str(frames), '30', '--adaptive', '2000'],
                                         stdout=host_log, stderr=subprocess.STDOUT)
                 if cpu_load:

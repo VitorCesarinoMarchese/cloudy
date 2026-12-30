@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <optional>
 #include <span>
-namespace larp {
+namespace cloudy {
 inline constexpr std::size_t header_size = 34, datagram_size = 1200;
 inline constexpr std::uint32_t payload_capacity = datagram_size - header_size;
 inline constexpr std::uint32_t max_frame_size = 4 * 1024 * 1024;
@@ -58,4 +58,4 @@ inline std::optional<Header> decode(std::span<const std::byte> in) {
 inline std::byte synthetic_byte(std::uint64_t frame, std::size_t offset) {
     return std::byte((frame + offset) & 255);
 }
-} // namespace larp
+} // namespace cloudy

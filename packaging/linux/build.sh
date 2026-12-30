@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds LARP-x86_64.AppImage in a debian:bookworm container. See docs/download.md.
+# Builds Cloudy-x86_64.AppImage in a debian:bookworm container. See docs/download.md.
 # Usage: build.sh WORK_DIRECTORY
 set -euo pipefail
 source=$(cd "$(dirname "$0")/../.." && pwd)
@@ -62,25 +62,25 @@ if [ ! -f "$prefix/lib/libavcodec.a" ]; then
   make install >> "$work/ffmpeg.log"
 fi
 
-cmake -S "$source" -B "$work/larp" -G Ninja -DCMAKE_BUILD_TYPE=Release -DLARP_RENDER=OFF \
+cmake -S "$source" -B "$work/cloudy" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCLOUDY_RENDER=OFF \
   -DPKG_CONFIG_ARGN=--static \
   -DCMAKE_EXE_LINKER_FLAGS="-static-libstdc++ -static-libgcc -Wl,--as-needed -Wl,--exclude-libs,ALL"
-cmake --build "$work/larp"
+cmake --build "$work/cloudy"
 cargo build --release --locked --manifest-path "$source/app/Cargo.toml" --target-dir "$work/app"
 
 rm -rf "$app"
-install -D -t "$app/usr/bin" "$work/larp"/larp-{host,client,keygen} "$work/app/release/larp"
+install -D -t "$app/usr/bin" "$work/cloudy"/cloudy-{host,client,keygen} "$work/app/release/cloudy"
 strip "$app/usr/bin"/*
-# Only used where the system has no libva, so that LARP still starts there.
+# Only used where the system has no libva, so that Cloudy still starts there.
 install -D -m 644 -t "$app/usr/lib/fallback" "$libraries"/libva{,-drm}.so.2
 install -m 755 "$source/packaging/linux/AppRun" "$app/AppRun"
-install -m 644 "$source/packaging/linux/larp.desktop" "$source/packaging/linux/larp.png" "$app/"
-ln -s larp.png "$app/.DirIcon"
-install -D -m 644 -t "$app/usr/share/applications" "$source/packaging/linux/larp.desktop"
-install -D -m 644 -t "$app/usr/share/icons/hicolor/256x256/apps" "$source/packaging/linux/larp.png"
+install -m 644 "$source/packaging/linux/cloudy.desktop" "$source/packaging/linux/cloudy.png" "$app/"
+ln -s cloudy.png "$app/.DirIcon"
+install -D -m 644 -t "$app/usr/share/applications" "$source/packaging/linux/cloudy.desktop"
+install -D -m 644 -t "$app/usr/share/icons/hicolor/256x256/apps" "$source/packaging/linux/cloudy.png"
 
 licenses=$app/usr/share/licenses
-install -D -m 644 "$source/LICENSE" "$licenses/larp"
+install -D -m 644 "$source/LICENSE" "$licenses/cloudy"
 install -m 644 "$source/app/assets/DepartureMono-LICENSE.txt" "$licenses/departure-mono"
 install -m 644 "$work/ffmpeg/COPYING.GPLv2" "$licenses/ffmpeg"
 install -m 644 "$source/packaging/linux/LICENSES.txt" "$licenses/README"
@@ -95,5 +95,5 @@ cp "$work/downloads/ffmpeg-$ffmpeg.tar.xz" "$output/sources/"
 
 cd "$output"
 "$work/downloads/appimagetool" --appimage-extract-and-run --no-appstream \
-  --runtime-file "$work/downloads/runtime" "$app" LARP-x86_64.AppImage
-sha256sum LARP-x86_64.AppImage > LARP-x86_64.AppImage.sha256
+  --runtime-file "$work/downloads/runtime" "$app" Cloudy-x86_64.AppImage
+sha256sum Cloudy-x86_64.AppImage > Cloudy-x86_64.AppImage.sha256

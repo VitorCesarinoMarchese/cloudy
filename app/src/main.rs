@@ -41,7 +41,7 @@ const MARGIN: f32 = 28.0;
 /// The pixel font is drawn for multiples of 11.
 const BODY: f32 = 16.5;
 const LARGE: f32 = 22.0;
-const LOGO: f32 = 66.0;
+const LOGO: f32 = 44.0;
 
 enum Page {
     Home,
@@ -71,14 +71,14 @@ fn main() -> eframe::Result {
     };
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_app_id("larp")
+            .with_app_id("cloudy")
             .with_icon(icon)
             .with_inner_size(WINDOW)
             .with_resizable(false)
             // It never is transparent. But Hyprland can hand an opaque full-screen window
             // straight to the monitor, and its other windows flickered after that ended.
             .with_transparent(cfg!(target_os = "linux")),
-        // Pictures are drawn when they arrive, as in larp-client. On Wayland, the compositor
+        // Pictures are drawn when they arrive, as in cloudy-client. On Wayland, the compositor
         // paces the window either way.
         glow_options: eframe::egui_glow::GlowConfiguration {
             vsync: false,
@@ -87,11 +87,11 @@ fn main() -> eframe::Result {
         ..Default::default()
     };
     eframe::run_native(
-        "LARP",
+        "Cloudy",
         options,
         Box::new(|cc| {
             style(&cc.egui_ctx);
-            let gl = cc.gl.as_ref().ok_or("LARP needs OpenGL")?;
+            let gl = cc.gl.as_ref().ok_or("Cloudy needs OpenGL")?;
             let renderer = Renderer::new(gl)?;
             let sky = Sky::new((WINDOW[0] / DOT) as usize, (SKY_HEIGHT / DOT) as usize);
             let clouds = cc
@@ -262,7 +262,7 @@ impl App {
                     .desired_rows(3)
                     .margin(egui::Margin::same(10))
                     .layouter(&mut layout)
-                    .hint_text("LARP-…");
+                    .hint_text("CLOUDY-…");
                 ui.add_sized(vec2(ui.available_width(), CODE_HEIGHT), field)
             })
             .inner;
@@ -314,7 +314,7 @@ impl App {
         ui.painter().text(
             logo,
             egui::Align2::LEFT_TOP,
-            "LARP",
+            "Cloudy",
             FontId::proportional(LOGO),
             CREAM,
         );

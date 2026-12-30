@@ -2,7 +2,7 @@
 #include <cstdint>
 #include <memory>
 #include <string>
-namespace larp {
+namespace cloudy {
 class PortalSession {
     struct Impl;
     std::unique_ptr<Impl> impl_;
@@ -15,4 +15,4 @@ class PortalSession {
     std::string serial() const;
     bool closed();
 };
-} // namespace larp
+} // namespace cloudy

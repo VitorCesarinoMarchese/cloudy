@@ -1,12 +1,15 @@
-# L.A.R.P.
+# Cloudy
 
-[![CI](https://github.com/VitorCesarinoMarchese/larp/actions/workflows/ci.yml/badge.svg)](https://github.com/VitorCesarinoMarchese/larp/actions/workflows/ci.yml)
+[![CI](https://github.com/VitorCesarinoMarchese/cloudy/actions/workflows/ci.yml/badge.svg)](https://github.com/VitorCesarinoMarchese/cloudy/actions/workflows/ci.yml)
 
-Low-latency Adaptive Remote Protocol. Shares a Linux screen over UDP as H.264 video at up to 1080p, presents it live, adapts its bitrate using receiver feedback, and asks for a new keyframe when packets are lost.
+Low-latency screen sharing. Shares a Linux screen over UDP as H.264 video at up to 1080p, presents it live, adapts its bitrate using receiver feedback, and asks for a new keyframe when packets are lost.
 
-The [LARP app](docs/app.md) does this with buttons instead of commands: click Share, send your
+The [Cloudy app](docs/app.md) does this with buttons instead of commands: click Share, send your
 friend the code, and they paste it to watch. It has been tested between two Linux PCs. For Linux,
 it is packed into [one file that needs no installation](docs/download.md).
+
+Cloudy was first called L.A.R.P. That name remains in old measurement logs and in the network
+format, so that both versions can still connect.
 
 ![One copy of the app sharing, and another showing the video](docs/images/app.png)
 
@@ -28,7 +31,7 @@ it is packed into [one file that needs no installation](docs/download.md).
 Milestone 5's NVIDIA backends pass their functional tests on real hardware, but
 not under LeakSanitizer. NVIDIA's driver leaks 279 bytes when a process opens one
 encoder, and about 96 more each time it opens another. Small programs without
-L.A.R.P.'s codec code leak the same amounts, and driver 620.85.02 does not fix it.
+Cloudy's codec code leak the same amounts, and driver 620.85.02 does not fix it.
 The milestone was closed with this exception documented, not suppressed. See [the NVIDIA guide](docs/nvidia.md) for evidence and reproduction commands.
 
 Milestone 6's live Linux preview passes local and two-machine Tailscale
@@ -55,9 +58,9 @@ protocol, recovery, and acceptance evidence in reading order.
 
 ## Build and test
 
-Use a C++23 compiler and CMake 3.25 or newer. Python 3 enables the subprocess integration tests and RSS benchmarks. All builds require libsodium 1.0.18 or newer and the FFmpeg `libavcodec`, `libavutil`, and `libswscale` development libraries. Software encoding requires FFmpeg with `libx264`. Capture-enabled builds also require the PipeWire and GIO Unix development libraries. On Linux, VAAPI encoding requires libva and libdrm; `-DLARP_VAAPI=OFF` omits it. Encoding the screen on an NVIDIA GPU without copying it through the CPU requires EGL, OpenGL ES, and libdrm; `-DLARP_NVIDIA_IMPORT=OFF` omits it. Use `-DLARP_CAPTURE=OFF` to build the transport, software codec, and receiver without desktop capture.
+Use a C++23 compiler and CMake 3.25 or newer. Python 3 enables the subprocess integration tests and RSS benchmarks. All builds require libsodium 1.0.18 or newer and the FFmpeg `libavcodec`, `libavutil`, and `libswscale` development libraries. Software encoding requires FFmpeg with `libx264`. Capture-enabled builds also require the PipeWire and GIO Unix development libraries. On Linux, VAAPI encoding requires libva and libdrm; `-DCLOUDY_VAAPI=OFF` omits it. Encoding the screen on an NVIDIA GPU without copying it through the CPU requires EGL, OpenGL ES, and libdrm; `-DCLOUDY_NVIDIA_IMPORT=OFF` omits it. Use `-DCLOUDY_CAPTURE=OFF` to build the transport, software codec, and receiver without desktop capture.
 
-Live preview builds require SDL3 3.2 or newer. Use `-DLARP_RENDER=OFF` to omit
+Live preview builds require SDL3 3.2 or newer. Use `-DCLOUDY_RENDER=OFF` to omit
 SDL3 and the window. Live windows use Wayland or X11; snapshot modes remain
 usable without a display.
 
@@ -70,7 +73,7 @@ ctest --test-dir build-release --output-on-failure
 Run the same tests with AddressSanitizer, LeakSanitizer, and UndefinedBehaviorSanitizer:
 
 ```sh
-cmake -S . -B build-sanitize -DCMAKE_BUILD_TYPE=Debug -DLARP_SANITIZE=ON
+cmake -S . -B build-sanitize -DCMAKE_BUILD_TYPE=Debug -DCLOUDY_SANITIZE=ON
 cmake --build build-sanitize -j2
 ASAN_OPTIONS=detect_leaks=1 ctest --test-dir build-sanitize --output-on-failure
 ```
@@ -85,13 +88,13 @@ address ranges, including where they describe Tailscale tests.
 Start the client in one terminal:
 
 ```sh
-./build-release/larp-client 127.0.0.1 5000 12
+./build-release/cloudy-client 127.0.0.1 5000 12
 ```
 
 Start the host in another terminal:
 
 ```sh
-./build-release/larp-host 127.0.0.1 5000 600 16384 60
+./build-release/cloudy-host 127.0.0.1 5000 600 16384 60
 ```
 
 The host sends 600 frames of 16,384 bytes at 60 FPS. The client runs for 12 seconds. Its final line should include `Validated: 600` and `Corrupt: 0` on an unloaded localhost connection. The final FPS may be zero because the host has already stopped.
@@ -119,7 +122,7 @@ See the [protocol reference](docs/protocol.md) for command limits and statistic 
 To use a 50 ms expiry deadline, pass the optional fifth client argument:
 
 ```sh
-./build-release/larp-client 192.0.2.10 5000 12 50
+./build-release/cloudy-client 192.0.2.10 5000 12 50
 ```
 
 Run the controlled impairment check against an existing remote build:
@@ -134,7 +137,7 @@ Observed packet loss excludes entirely unseen frames because their packet counts
 
 ## PipeWire screen capture
 
-The milestone-three capture and raw-preview commands are described in [the capture guide](docs/capture.md). Use `-DLARP_CAPTURE=OFF` to omit desktop capture. Live capture and Tailscale preview delivery are verified; the guide records the tests, the leak fix, and memory measurements.
+The milestone-three capture and raw-preview commands are described in [the capture guide](docs/capture.md). Use `-DCLOUDY_CAPTURE=OFF` to omit desktop capture. Live capture and Tailscale preview delivery are verified; the guide records the tests, the leak fix, and memory measurements.
 
 ## H.264 streaming
 
@@ -152,5 +155,5 @@ software and VAAPI encoders. See [usage and local verification](docs/adaptive.md
 
 ## License
 
-[MIT](LICENSE). The libraries that L.A.R.P. links to have their own licenses; FFmpeg
+[MIT](LICENSE). The libraries that Cloudy links to have their own licenses; FFmpeg
 builds with `libx264` are covered by the GPL.

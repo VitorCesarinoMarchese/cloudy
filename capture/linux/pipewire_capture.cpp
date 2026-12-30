@@ -15,7 +15,7 @@
 #include <string>
 #include <sys/stat.h>
 #include <utility>
-namespace larp {
+namespace cloudy {
 namespace {
 struct PwRuntime {
     PwRuntime() {
@@ -65,9 +65,10 @@ struct LoopLock {
 class PipeWireCapture final : public ScreenCapture {
     PwRuntime runtime_;
     // Tests capture a local node instead of asking the user for a screen.
-    const char *local_node_ = std::getenv("LARP_TEST_PIPEWIRE_NODE");
+    const char *local_node_ = std::getenv("CLOUDY_TEST_PIPEWIRE_NODE");
     std::optional<PortalSession> portal_;
-    std::unique_ptr<pw_thread_loop, LoopDelete> loop_{pw_thread_loop_new("larp-capture", nullptr)};
+    std::unique_ptr<pw_thread_loop, LoopDelete> loop_{
+        pw_thread_loop_new("cloudy-capture", nullptr)};
     std::unique_ptr<pw_context, ContextDelete> context_;
     std::unique_ptr<pw_core, CoreDelete> core_;
     std::unique_ptr<pw_stream, StreamDelete> stream_;
@@ -346,7 +347,7 @@ class PipeWireCapture final : public ScreenCapture {
         const auto serial = portal_ ? portal_->serial() : std::string();
         if (!serial.empty())
             pw_properties_set(properties, PW_KEY_TARGET_OBJECT, serial.c_str());
-        stream_.reset(pw_stream_new(core_.get(), "L.A.R.P. screen capture", properties));
+        stream_.reset(pw_stream_new(core_.get(), "Cloudy screen capture", properties));
         if (!stream_)
             throw std::runtime_error("cannot create PipeWire stream");
         static const pw_stream_events events = [] {
@@ -433,4 +434,4 @@ std::unique_ptr<ScreenCapture> open_screen_capture(unsigned fps,
                                                    std::span<const std::uint64_t> modifiers) {
     return std::make_unique<PipeWireCapture>(fps, modifiers);
 }
-} // namespace larp
+} // namespace cloudy

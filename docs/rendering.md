@@ -13,19 +13,19 @@ with linear filtering and raw previews with nearest-neighbor.
 
 ## Run a preview
 
-The default build requires SDL3 3.2 or newer and a Wayland or X11 display. Use `-DLARP_RENDER=OFF` for a build without SDL3 or
-live-window support. Capture has its own `LARP_CAPTURE` option.
+The default build requires SDL3 3.2 or newer and a Wayland or X11 display. Use `-DCLOUDY_RENDER=OFF` for a build without SDL3 or
+live-window support. Capture has its own `CLOUDY_CAPTURE` option.
 
 Start the receiver:
 
 ```sh
-./build-release/larp-client --view-h264 127.0.0.1 5000 60
+./build-release/cloudy-client --view-h264 127.0.0.1 5000 60
 ```
 
 After it prints `Listening`, start a software sender in another terminal:
 
 ```sh
-./build-release/larp-host --h264-synthetic 127.0.0.1 5000 900 30
+./build-release/cloudy-host --h264-synthetic 127.0.0.1 5000 900 30
 ```
 
 For a remote transfer, replace the loopback address in both commands with the
@@ -36,7 +36,7 @@ Existing `--raw` and `--h264` receiver commands still write snapshots.
 Raw RGB uses the same window:
 
 ```sh
-./build-release/larp-client --view-raw 127.0.0.1 5000 60
+./build-release/cloudy-client --view-raw 127.0.0.1 5000 60
 ```
 
 Both live modes accept a final frame timeout from 1 to 1,000 milliseconds.
@@ -146,7 +146,7 @@ readiness and requires every requested frame to be presented without corruption.
 Resumed from `09fe19e` on an Intel Iris Xe laptop. All 16 software tests passed
 in Release and under ASan, LSan, and UBSan. The five optional NVIDIA tests
 failed because this machine has no CUDA driver or NVIDIA GPU; this run does
-not recheck the earlier NVIDIA leak findings. Keep `LARP_TEST_NVIDIA=OFF` on
+not recheck the earlier NVIDIA leak findings. Keep `CLOUDY_TEST_NVIDIA=OFF` on
 this machine.
 
 A 300-frame, 30 FPS live loopback run overlapped with the test suites and
@@ -161,7 +161,7 @@ Receiver RSS ranged from 41,048 to 45,524 KiB over 55 samples. This short run
 does not establish constant memory use or performance under contention.
 
 ```sh
-cmake -S . -B build-resume -DCMAKE_BUILD_TYPE=Release -DLARP_TEST_NVIDIA=OFF
+cmake -S . -B build-resume -DCMAKE_BUILD_TYPE=Release -DCLOUDY_TEST_NVIDIA=OFF
 cmake --build build-resume -j2
 ctest --test-dir build-resume --output-on-failure
 python3 benchmarks/render.py build-resume --frames 300 --fps 30

@@ -15,7 +15,7 @@ frames = {}
 with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sink:
     sink.bind(('127.0.0.1', 0))
     sink.settimeout(5)
-    host = subprocess.Popen([str(build / 'larp-host'), '--h264-synthetic', '127.0.0.1',
+    host = subprocess.Popen([str(build / 'cloudy-host'), '--h264-synthetic', '127.0.0.1',
                              str(sink.getsockname()[1]), '3', '10', '--intra', '--codec', encoder],
                             stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     try:
@@ -48,7 +48,7 @@ if len(sys.argv) > 2 and sys.argv[2] != '-':
     unsupported = prefix + struct.pack('!I', zlib.crc32(prefix + other_profile)) + other_profile
 
 with tempfile.TemporaryDirectory() as temporary:
-    client = subprocess.Popen([str(build / 'larp-client'), '--h264', '127.0.0.1', '0', '2',
+    client = subprocess.Popen([str(build / 'cloudy-client'), '--h264', '127.0.0.1', '0', '2',
                                str(pathlib.Path(temporary) / 'decoded.ppm'), '--codec', decoder],
                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     try:

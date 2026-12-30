@@ -26,9 +26,9 @@ jobs:
           - name: Release
             options: -DCMAKE_BUILD_TYPE=Release
           - name: sanitizers
-            options: -DCMAKE_BUILD_TYPE=Debug -DLARP_SANITIZE=ON
+            options: -DCMAKE_BUILD_TYPE=Debug -DCLOUDY_SANITIZE=ON
           - name: transport only
-            options: -DCMAKE_BUILD_TYPE=Release -DLARP_CAPTURE=OFF -DLARP_RENDER=OFF
+            options: -DCMAKE_BUILD_TYPE=Release -DCLOUDY_CAPTURE=OFF -DCLOUDY_RENDER=OFF
     steps:
       - name: Install dependencies
         run: |

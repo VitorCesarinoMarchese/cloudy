@@ -4,7 +4,7 @@
 #include <cstdint>
 #include <optional>
 #include <span>
-namespace larp {
+namespace cloudy {
 inline constexpr std::size_t raw_header_size = 20;
 struct RawFrameView {
     std::uint32_t width, height;
@@ -66,4 +66,4 @@ inline std::optional<RawFrameView> read_raw_frame(std::span<const std::byte> fra
         return {};
     return RawFrameView{width, height, frame.subspan(raw_header_size)};
 }
-} // namespace larp
+} // namespace cloudy

@@ -10,14 +10,14 @@ also requires the expected sender's IPv4 address.
 Build both machines with libsodium 1.0.18 or newer, then create a key:
 
 ```sh
-./build-release/larp-keygen ./session.key
+./build-release/cloudy-keygen ./session.key
 scp ./session.key receiver-host:/path/to/session.key
 ssh receiver-host 'chmod 600 /path/to/session.key'
 ```
 
-`larp-keygen` creates a random 32-byte file with mode `0600` and refuses to
+`cloudy-keygen` creates a random 32-byte file with mode `0600` and refuses to
 overwrite an existing file. Keep each copy owned by the account that runs
-L.A.R.P. Key loading rejects symlinks, nonregular files, wrong lengths, and
+Cloudy Key loading rejects symlinks, nonregular files, wrong lengths, and
 group or other permission bits. Do not commit keys or include their bytes
 in logs. Use a different key for each sender and receiver pair.
 
@@ -27,14 +27,14 @@ On the receiver, replace the example addresses with the two Tailscale IPv4
 addresses and start:
 
 ```sh
-./build-release/larp-client --view-h264 192.0.2.20 5000 20 \
+./build-release/cloudy-client --view-h264 192.0.2.20 5000 20 \
   --key-file /path/to/session.key --peer 192.0.2.10
 ```
 
 On the sender, start synthetic video:
 
 ```sh
-./build-release/larp-host --h264-synthetic 192.0.2.20 5000 450 30 \
+./build-release/cloudy-host --h264-synthetic 192.0.2.20 5000 450 30 \
   --adaptive 2000 --key-file ./session.key --bind 192.0.2.10
 ```
 
@@ -60,7 +60,7 @@ Start the sender with `--listen` and its own address. It asks for a screen, then
 until a viewer with the key connects:
 
 ```sh
-./build-release/larp-host --h264 192.0.2.10 5000 3600 60 --adaptive 4000 \
+./build-release/cloudy-host --h264 192.0.2.10 5000 3600 60 --adaptive 4000 \
   --listen --key-file ./session.key
 ```
 
@@ -68,7 +68,7 @@ The viewer gives the same address with `--connect`. It keeps trying, so either s
 start first:
 
 ```sh
-./build-release/larp-client --view-h264 192.0.2.10 5000 3600 \
+./build-release/cloudy-client --view-h264 192.0.2.10 5000 3600 \
   --connect --key-file /path/to/session.key
 ```
 

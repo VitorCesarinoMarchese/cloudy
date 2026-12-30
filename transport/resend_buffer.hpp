@@ -4,7 +4,7 @@
 #include "transport/reassembly.hpp"
 #include <functional>
 #include <map>
-namespace larp {
+namespace cloudy {
 // Sits before the Reassembler of a stream with dependent frames. It passes complete frames
 // on at once and in order. After a loss it asks for the packets again, and holds later
 // frames until they arrive or the window ends. A frame it gives up on goes to the
@@ -204,4 +204,4 @@ class ResendBuffer {
         return result;
     }
 };
-} // namespace larp
+} // namespace cloudy

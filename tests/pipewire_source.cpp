@@ -16,12 +16,12 @@ struct Source {
     pw_main_loop *loop = nullptr;
     pw_stream *stream = nullptr;
     std::uint32_t fps = 0;
-    larp::Dimensions sizes[2]{{1920, 1080}, {1920, 1080}};
-    larp::Dimensions size{}; // Negotiated, unlike the one wanted next.
+    cloudy::Dimensions sizes[2]{{1920, 1080}, {1920, 1080}};
+    cloudy::Dimensions size{}; // Negotiated, unlike the one wanted next.
     std::uint64_t drawn = 0, lost = 0, frame = 0, changes = 0;
     bool announced = false;
 };
-const spa_pod *offer(spa_pod_builder &builder, larp::Dimensions wanted, std::uint32_t fps) {
+const spa_pod *offer(spa_pod_builder &builder, cloudy::Dimensions wanted, std::uint32_t fps) {
     const spa_rectangle size{wanted.width, wanted.height};
     const spa_fraction variable{0, 1}, rate{fps, 1};
     return static_cast<const spa_pod *>(spa_pod_builder_add_object(
@@ -92,7 +92,7 @@ void draw(void *data, std::uint64_t) {
     d.chunk->flags = 0;
     if (auto *header = static_cast<spa_meta_header *>(
             spa_buffer_find_meta_data(buffer->buffer, SPA_META_Header, sizeof(spa_meta_header)))) {
-        header->pts = static_cast<std::int64_t>(larp::now_us() * 1000);
+        header->pts = static_cast<std::int64_t>(cloudy::now_us() * 1000);
         header->flags = 0;
         header->seq = self.frame;
     }
@@ -109,12 +109,12 @@ int main(int argc, char **argv) {
         std::cerr << "Usage: pipewire-source FPS SECONDS [WIDTH HEIGHT CHANGE_EVERY_MS]\n";
         return 1;
     }
-    const auto fps = larp::number(argv[1], 1, 240), seconds = larp::number(argv[2], 1, 600);
+    const auto fps = cloudy::number(argv[1], 1, 240), seconds = cloudy::number(argv[2], 1, 600);
     pw_init(nullptr, nullptr);
     Source source;
     source.fps = fps;
     if (argc == 6)
-        source.sizes[1] = {larp::number(argv[3], 64, 4096), larp::number(argv[4], 64, 2160)};
+        source.sizes[1] = {cloudy::number(argv[3], 64, 4096), cloudy::number(argv[4], 64, 2160)};
     source.loop = pw_main_loop_new(nullptr);
     if (!source.loop)
         return 1;
@@ -123,9 +123,9 @@ int main(int argc, char **argv) {
     events.version = PW_VERSION_STREAM_EVENTS;
     events.param_changed = parameter;
     source.stream =
-        pw_stream_new_simple(loop, "larp-test-source",
+        pw_stream_new_simple(loop, "cloudy-test-source",
                              pw_properties_new(PW_KEY_MEDIA_CLASS, "Video/Source", PW_KEY_NODE_NAME,
-                                               "larp-test-source", nullptr),
+                                               "cloudy-test-source", nullptr),
                              &events, &source);
     if (!source.stream)
         return 1;
@@ -142,7 +142,7 @@ int main(int argc, char **argv) {
     pw_loop_update_timer(loop, pw_loop_add_timer(loop, draw, &source), &first, &every, false);
     pw_loop_update_timer(loop, pw_loop_add_timer(loop, stop, &source), &end, nullptr, false);
     if (argc == 6) {
-        const auto ms = larp::number(argv[5], 20, 60000);
+        const auto ms = cloudy::number(argv[5], 20, 60000);
         timespec change{ms / 1000, static_cast<long>(ms % 1000) * 1000000};
         pw_loop_update_timer(loop, pw_loop_add_timer(loop, resize, &source), &change, &change,
                              false);

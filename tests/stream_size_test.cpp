@@ -6,7 +6,7 @@
             throw std::runtime_error(#x);                                                          \
     } while (false)
 int main() {
-    using namespace larp;
+    using namespace cloudy;
     const Dimensions full{1920, 1080};
     StreamSize size;
     CHECK((size.fit(full, 0) == full));

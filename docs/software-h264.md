@@ -13,13 +13,13 @@ Build with the `libavcodec`, `libavutil`, and `libswscale` development libraries
 On the receiving Tailscale machine:
 
 ```sh
-./build-release/larp-client --h264 192.0.2.10 5000 40 /tmp/decoded.ppm
+./build-release/cloudy-client --h264 192.0.2.10 5000 40 /tmp/decoded.ppm
 ```
 
 On the development machine:
 
 ```sh
-./build-release/larp-host --h264 192.0.2.10 5000 20 10
+./build-release/cloudy-host --h264 192.0.2.10 5000 20 10
 ```
 
 Select a monitor and confirm sharing in the desktop portal. The host's duration starts after selection. Allow enough time in the client command for selection, or restart the receiver if its duration expires.
@@ -29,7 +29,7 @@ The receiver saves its first decoded image as a P6 PPM file. Subsequent images c
 To test without a desktop chooser:
 
 ```sh
-./build-release/larp-host --h264-synthetic 192.0.2.10 5000 900 30
+./build-release/cloudy-host --h264-synthetic 192.0.2.10 5000 900 30
 ```
 
 The first synthetic image is uniform gray. Later images contain a changing deterministic pattern. The frame count is 1 through 1,000,000,000, and FPS is 1 through 30. The capture command accepts 1 through 3,600 seconds and 1 through 30 FPS. The client retains the existing optional frame timeout argument after the output path.
@@ -77,7 +77,7 @@ Tests cover 1,000 encode cycles, skipped frames, late joining, malformed compres
 Run the RSS sampler around either executable:
 
 ```sh
-python3 benchmarks/rss.py ./build-release/larp-host --h264-synthetic 192.0.2.10 5000 900 30
+python3 benchmarks/rss.py ./build-release/cloudy-host --h264-synthetic 192.0.2.10 5000 900 30
 ```
 
 It reports minimum, maximum, first, and last RSS every 200 ms after a two-second warmup, retaining only aggregate values. Encoder and decoder statistics report mean local processing time in microseconds. These values include color conversion and media validation work, exclude codec initialization, and do not measure glass-to-glass latency.
@@ -95,9 +95,9 @@ A separate sanitizer capture run sent 200 frames and exited without sanitizer di
 The 1,800-frame sanitizer host grew from 49,996 to 107,544 KiB RSS. The shorter capture run also grew. Investigation compared identical 15,000-frame encode/decode workloads with normal Release allocation, default ASan quarantine, and ASan quarantine disabled. Both sanitizer runs retained leak detection and completed without diagnostics.
 
 ```sh
-python3 benchmarks/rss.py ./build-release/larp-codec-bench 15000
-ASAN_OPTIONS=detect_leaks=1 python3 benchmarks/rss.py ./build-sanitize/larp-codec-bench 15000
-ASAN_OPTIONS=detect_leaks=1:quarantine_size_mb=0:thread_local_quarantine_size_kb=0 python3 benchmarks/rss.py ./build-sanitize/larp-codec-bench 15000
+python3 benchmarks/rss.py ./build-release/cloudy-codec-bench 15000
+ASAN_OPTIONS=detect_leaks=1 python3 benchmarks/rss.py ./build-sanitize/cloudy-codec-bench 15000
+ASAN_OPTIONS=detect_leaks=1:quarantine_size_mb=0:thread_local_quarantine_size_kb=0 python3 benchmarks/rss.py ./build-sanitize/cloudy-codec-bench 15000
 ```
 
 | Build | Minimum RSS, KiB | Maximum RSS, KiB | Final RSS, KiB |
@@ -108,7 +108,7 @@ ASAN_OPTIONS=detect_leaks=1:quarantine_size_mb=0:thread_local_quarantine_size_kb
 
 Each run encoded and decoded 414,368,376 bytes of changing compressed image data. Default ASan RSS leveled off rather than following total bytes processed. With quarantine disabled, RSS remained within about 2.3 MiB. The evidence attributes the large sanitizer growth to retained freed allocations, not live frame accumulation. Disabling quarantine is a diagnostic comparison only; normal sanitizer tests retain it.
 
-FFmpeg allocates encoded packet storage per frame. L.A.R.P. releases each packet before processing the next frame. Removing those library allocations would require a different ownership path and is not justified by the Release measurements. Application image buffers remain reusable and fixed in size.
+FFmpeg allocates encoded packet storage per frame. Cloudy releases each packet before processing the next frame. Removing those library allocations would require a different ownership path and is not justified by the Release measurements. Application image buffers remain reusable and fixed in size.
 
 Capture-process RSS sampling includes chooser time and codec initialization, so its first-to-last values do not represent steady-state growth. The capture-only host peaked at 61,880 KiB and its receiver at 36,404 KiB. The codec comparison above isolates the new component from portal and PipeWire initialization.
 

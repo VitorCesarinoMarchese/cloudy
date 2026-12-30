@@ -6,7 +6,7 @@
             throw std::runtime_error(#x);                                                          \
     } while (false)
 int main() {
-    using larp::SendSpeed;
+    using cloudy::SendSpeed;
     using std::chrono::milliseconds, std::chrono::microseconds;
     constexpr std::uint64_t second = 1000000;
     std::uint64_t now = 5 * second;

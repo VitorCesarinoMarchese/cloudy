@@ -6,7 +6,7 @@
             throw std::runtime_error(#x);                                                          \
     } while (false)
 int main() {
-    using namespace larp;
+    using namespace cloudy;
     const Probe probe{123, 1, 1000};
     const auto wire = encode_probe(probe);
     CHECK(decode_probe(wire) == probe);

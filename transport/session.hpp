@@ -3,7 +3,7 @@
 #include <memory>
 #include <optional>
 #include <string>
-namespace larp {
+namespace cloudy {
 enum class SessionRole { sender, receiver };
 struct NetworkOptions {
     std::string key_file;
@@ -41,4 +41,4 @@ class SessionSocket {
     void send(Endpoint destination, std::span<const std::byte> data);
     ReceiveResult receive(std::span<std::byte> buffer, int timeout_ms);
 };
-} // namespace larp
+} // namespace cloudy

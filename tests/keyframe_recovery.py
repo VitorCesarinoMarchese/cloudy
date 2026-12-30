@@ -24,7 +24,7 @@ def final(label, output):
 with tempfile.TemporaryDirectory() as temporary, \
         socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as proxy:
     client = subprocess.Popen(
-        [str(build / 'larp-client'), '--h264', '127.0.0.1', '0', '4',
+        [str(build / 'cloudy-client'), '--h264', '127.0.0.1', '0', '4',
          str(pathlib.Path(temporary) / 'first.ppm')],
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     host = None
@@ -35,7 +35,7 @@ with tempfile.TemporaryDirectory() as temporary, \
         proxy.bind(('127.0.0.1', 0))
         proxy.settimeout(0.2)
         host = subprocess.Popen(
-            [str(build / 'larp-host'), '--h264-synthetic', '127.0.0.1',
+            [str(build / 'cloudy-host'), '--h264-synthetic', '127.0.0.1',
              str(proxy.getsockname()[1]), str(FRAMES), '30', '--size', '640x360'],
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         sender = None
@@ -100,7 +100,7 @@ with tempfile.TemporaryDirectory() as temporary, \
 with tempfile.TemporaryDirectory() as temporary, \
         socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as proxy:
     client = subprocess.Popen(
-        [str(build / 'larp-client'), '--h264', '127.0.0.1', '0', '3',
+        [str(build / 'cloudy-client'), '--h264', '127.0.0.1', '0', '3',
          str(pathlib.Path(temporary) / 'first.ppm')],
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     host = None
@@ -109,7 +109,7 @@ with tempfile.TemporaryDirectory() as temporary, \
         proxy.bind(('127.0.0.1', 0))
         proxy.settimeout(0.2)
         host = subprocess.Popen(
-            [str(build / 'larp-host'), '--h264-synthetic', '127.0.0.1',
+            [str(build / 'cloudy-host'), '--h264-synthetic', '127.0.0.1',
              str(proxy.getsockname()[1]), '2', '1', '--size', '640x360'],
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         sender, seen, early_requests = None, set(), 0

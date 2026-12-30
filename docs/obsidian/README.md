@@ -1,7 +1,7 @@
-# LARP study notes
+# Cloudy study notes
 
-Start with [the study map](LARP%20-%20Study%20map.md) for the reading order,
-milestone status, and acceptance results. These are the LARP study notes
+Start with [the study map](Cloudy%20-%20Study%20map.md) for the reading order,
+milestone status, and acceptance results. These are the Cloudy study notes
 exported from the personal Obsidian vault. Other vault content and Obsidian
 settings are excluded.
 
@@ -12,10 +12,10 @@ folder into an existing vault. Source links require the surrounding repository.
 To refresh the export from your own vault, run from the repository root:
 
 ```sh
-python3 docs/obsidian/sync_from_vault.py /path/to/vault/LARP
+python3 docs/obsidian/sync_from_vault.py /path/to/vault/Cloudy
 ```
 
-The script reads only `LARP - *.md` notes. It leaves the original vault
+The script reads only `Cloudy - *.md` notes. It leaves the original vault
 unchanged, converts wiki links to Markdown, and replaces checkout-specific
 source links with relative paths. Review and commit the generated notes after
 each refresh. Implementation and acceptance details remain in

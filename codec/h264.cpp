@@ -1,10 +1,10 @@
 #include "codec/h264.hpp"
 #include "common/bitrate.hpp"
 #include "media/raw_frame.hpp"
-#ifdef LARP_VAAPI
+#ifdef CLOUDY_VAAPI
 #include "codec/vaapi.hpp"
 #endif
-#ifdef LARP_NVIDIA_IMPORT
+#ifdef CLOUDY_NVIDIA_IMPORT
 #include "codec/nvidia.hpp"
 #endif
 extern "C" {
@@ -21,7 +21,7 @@ extern "C" {
 #include <thread>
 #include <utility>
 #include <vector>
-namespace larp {
+namespace cloudy {
 CodecBackend parse_codec_backend(std::string_view name) {
     if (name == "software")
         return CodecBackend::software;
@@ -192,10 +192,10 @@ struct H264Encoder::Impl {
     // Intel's low-power entry point leaves the 3D engine to the desktop and games.
     bool force_key = false, low_power = true;
     std::vector<std::byte> padded;
-#ifdef LARP_VAAPI
+#ifdef CLOUDY_VAAPI
     std::unique_ptr<VaapiConverter> converter;
 #endif
-#ifdef LARP_NVIDIA_IMPORT
+#ifdef CLOUDY_NVIDIA_IMPORT
     std::unique_ptr<NvidiaConverter> importer; // Only for pictures in GPU buffers.
 #endif
     Impl(std::uint32_t w, std::uint32_t h, unsigned rate, CodecBackend selected,
@@ -206,14 +206,14 @@ struct H264Encoder::Impl {
                 "H.264 requires 2x2 through 1920x1080 pixels and 1..60 FPS");
         if (bitrate && (bitrate < min_bitrate || bitrate > max_bitrate))
             throw std::invalid_argument("adaptive bitrate must be 128..8000 kbps");
-#ifdef LARP_VAAPI
+#ifdef CLOUDY_VAAPI
         if (backend == CodecBackend::vaapi)
             converter = std::make_unique<VaapiConverter>(w & ~1U, h & ~1U);
 #else
         if (backend == CodecBackend::vaapi)
             throw std::runtime_error("this build does not include VAAPI");
 #endif
-#ifdef LARP_NVIDIA_IMPORT
+#ifdef CLOUDY_NVIDIA_IMPORT
         if (backend == CodecBackend::nvidia && gpu_buffers) {
             struct Reference {
                 AVBufferRef *device = nvidia_device();
@@ -253,7 +253,7 @@ struct H264Encoder::Impl {
         ctx->colorspace = AVCOL_SPC_BT470BG;
         if (backend == CodecBackend::nvidia) {
             ctx->hw_device_ctx = nvidia_device();
-#ifdef LARP_NVIDIA_IMPORT
+#ifdef CLOUDY_NVIDIA_IMPORT
             if (importer) {
                 ctx->pix_fmt = AV_PIX_FMT_CUDA;
                 ctx->hw_frames_ctx = av_buffer_ref(importer->frames());
@@ -278,7 +278,7 @@ struct H264Encoder::Impl {
             check(av_opt_set_int(ctx->priv_data, "forced-idr", 1, 0));
             if (!intra)
                 ctx->gop_size = -1; // NVENC's infinite GOP.
-#ifdef LARP_VAAPI
+#ifdef CLOUDY_VAAPI
         } else if (backend == CodecBackend::vaapi) {
             ctx->pix_fmt = AV_PIX_FMT_VAAPI;
             ctx->hw_frames_ctx = av_buffer_ref(converter->frames());
@@ -416,7 +416,7 @@ std::size_t H264Encoder::encode(std::span<const std::byte> rgb, std::span<std::b
     auto &s = *impl_;
     if (rgb.size() != std::size_t(s.width) * s.height * 3)
         throw std::invalid_argument("invalid H.264 encode buffer size");
-#ifdef LARP_VAAPI
+#ifdef CLOUDY_VAAPI
     if (s.converter) { // Only synthetic video is RGB24, so an extra copy is acceptable.
         s.padded.resize(std::size_t(s.width) * s.height * 4);
         for (std::size_t i = 0; i < std::size_t(s.width) * s.height; ++i)
@@ -434,7 +434,7 @@ std::size_t H264Encoder::encode(std::span<const std::byte> rgb, std::span<std::b
 std::size_t H264Encoder::encode(const PackedPixels &source, std::span<std::byte> output, bool key) {
     if (!valid_pixels(source))
         throw std::invalid_argument("invalid H.264 source pixels");
-#ifdef LARP_VAAPI
+#ifdef CLOUDY_VAAPI
     if (impl_->converter) {
         impl_->converter->convert(source, impl_->input.get());
         return impl_->submit(output, key);
@@ -447,13 +447,13 @@ std::size_t H264Encoder::encode(const PackedPixels &source, std::span<std::byte>
 std::size_t H264Encoder::encode([[maybe_unused]] const DmaBufPixels &source,
                                 [[maybe_unused]] std::span<std::byte> output,
                                 [[maybe_unused]] bool key) {
-#ifdef LARP_VAAPI
+#ifdef CLOUDY_VAAPI
     if (impl_->converter) {
         impl_->converter->convert(source, impl_->input.get());
         return impl_->submit(output, key);
     }
 #endif
-#ifdef LARP_NVIDIA_IMPORT
+#ifdef CLOUDY_NVIDIA_IMPORT
     if (impl_->importer) {
         impl_->importer->convert(source, impl_->input.get());
         return impl_->submit(output, key);
@@ -496,14 +496,14 @@ std::size_t H264Encoder::Impl::submit(std::span<std::byte> target, bool key) {
     return result.size();
 }
 std::vector<std::uint64_t> importable_modifiers([[maybe_unused]] CodecBackend backend) {
-#ifdef LARP_VAAPI
+#ifdef CLOUDY_VAAPI
     if (backend == CodecBackend::vaapi)
         return vaapi_import_modifiers();
 #else
     if (backend == CodecBackend::vaapi)
         throw std::runtime_error("this build does not include VAAPI");
 #endif
-#ifdef LARP_NVIDIA_IMPORT
+#ifdef CLOUDY_NVIDIA_IMPORT
     if (backend == CodecBackend::nvidia) {
         auto *device = nvidia_device();
         auto result = nvidia_import_modifiers(device);
@@ -719,4 +719,4 @@ std::optional<DecodedSize> H264Decoder::decode(std::span<const std::byte> encode
     to_rgb(*frame, rgb);
     return DecodedSize{frame->width, frame->height};
 }
-} // namespace larp
+} // namespace cloudy

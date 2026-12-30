@@ -14,7 +14,7 @@ use std::{
 
 // A day, the most that the programs accept.
 const SECONDS: &str = "86400";
-// larp-client reports once per second. A shorter gap is only a hiccup.
+// cloudy-client reports once per second. A shorter gap is only a hiccup.
 const QUIET_REPORTS: u32 = 3;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -51,7 +51,7 @@ impl Stage {
         matches!(self, Self::Sharing | Self::Watching)
     }
 
-    /// The stage after a line from larp-host.
+    /// The stage after a line from cloudy-host.
     fn after_host(self, line: &str) -> Self {
         if line.starts_with("Select a screen") {
             Self::ChoosingScreen
@@ -71,7 +71,7 @@ impl Stage {
         }
     }
 
-    /// The stage after a line from larp-client.
+    /// The stage after a line from cloudy-client.
     fn after_viewer(self, line: &str, received: &mut Received) -> Self {
         let Some(total) = value(line, " Packets: ") else {
             return self;
@@ -147,7 +147,7 @@ impl Stream {
             code: None,
             context: context.clone(),
             prepared: None,
-            process: Some(start("larp-client", &arguments, Some(screen.clone()), context)?),
+            process: Some(start("cloudy-client", &arguments, Some(screen.clone()), context)?),
             screen,
             received: Received::default(),
         })
@@ -168,7 +168,7 @@ impl Stream {
         .into();
         arguments.extend(["--codec", share.codec, "--listen", "--key-file"].map(String::from));
         arguments.push(share.key_file.display().to_string());
-        self.process = Some(start("larp-host", &arguments, None, &self.context)?);
+        self.process = Some(start("cloudy-host", &arguments, None, &self.context)?);
         self.code = Some(share.invite.code());
         Ok(())
     }
@@ -179,7 +179,7 @@ impl Stream {
             let share = match prepared.try_recv() {
                 Ok(share) => share,
                 Err(TryRecvError::Empty) => return None,
-                Err(TryRecvError::Disconnected) => Err("LARP could not get ready.".into()),
+                Err(TryRecvError::Disconnected) => Err("Cloudy could not get ready.".into()),
             };
             self.prepared = None;
             if let Err(error) = share.and_then(|share| self.host(&share)) {
@@ -226,7 +226,7 @@ fn explain(message: &str) -> String {
     } else if message.contains("session closed") {
         "Your desktop stopped the sharing.".into()
     } else if message.contains("bind: Address already in use") {
-        "LARP is already sharing. Stop the other one first.".into()
+        "Cloudy is already sharing. Stop the other one first.".into()
     } else {
         format!("The stream stopped: {message}")
     }

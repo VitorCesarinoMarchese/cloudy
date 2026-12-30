@@ -8,7 +8,7 @@
 #include <sys/socket.h>
 #include <system_error>
 #include <unistd.h>
-namespace larp {
+namespace cloudy {
 namespace {
 [[noreturn]] void fail(const char *operation) {
     throw std::system_error(errno, std::generic_category(), operation);
@@ -115,4 +115,4 @@ ReceiveResult UdpSocket::receive(std::span<std::byte> buffer, int timeout_ms) co
     return {received > buffer.size() ? ReceiveStatus::truncated : ReceiveStatus::packet, received,
             portable(address)};
 }
-} // namespace larp
+} // namespace cloudy

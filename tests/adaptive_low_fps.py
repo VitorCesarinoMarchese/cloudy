@@ -9,14 +9,14 @@ from support import read_line
 build = pathlib.Path(sys.argv[1]).resolve()
 with tempfile.TemporaryDirectory() as temporary:
     client = subprocess.Popen(
-        [str(build / 'larp-client'), '--h264', '127.0.0.1', '0', '3',
+        [str(build / 'cloudy-client'), '--h264', '127.0.0.1', '0', '3',
          str(pathlib.Path(temporary) / 'frame.ppm')],
         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     try:
         line = read_line(client.stdout, 3)
         assert line.startswith('Listening: '), line
         host = subprocess.run(
-            [str(build / 'larp-host'), '--h264-synthetic', '127.0.0.1', line.split()[-1],
+            [str(build / 'cloudy-host'), '--h264-synthetic', '127.0.0.1', line.split()[-1],
              '2', '1', '--adaptive', '2000'], capture_output=True, text=True, timeout=4)
         assert host.returncode == 0, (host.stdout, host.stderr)
         output, error = client.communicate(timeout=5)

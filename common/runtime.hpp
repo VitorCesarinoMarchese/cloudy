@@ -4,7 +4,7 @@
 #include <cstdint>
 #include <stdexcept>
 #include <string_view>
-namespace larp {
+namespace cloudy {
 using Clock = std::chrono::steady_clock;
 inline std::uint64_t now_us() {
     return static_cast<std::uint64_t>(
@@ -19,4 +19,4 @@ inline std::uint32_t number(std::string_view text, std::uint32_t minimum, std::u
         throw std::invalid_argument("numeric argument out of range");
     return value;
 }
-} // namespace larp
+} // namespace cloudy

@@ -5,7 +5,7 @@
 #include <vector>
 struct AVFrame;
 struct AVBufferRef;
-namespace larp {
+namespace cloudy {
 // Turns packed RGB into NV12 pictures in GPU memory, scaled to one output size.
 // Kept apart from h264.cpp so builds without libva only lose this file.
 class VaapiConverter {
@@ -23,4 +23,4 @@ class VaapiConverter {
     std::unique_ptr<Impl> impl_;
 };
 std::vector<std::uint64_t> vaapi_import_modifiers();
-} // namespace larp
+} // namespace cloudy

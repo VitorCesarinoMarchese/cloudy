@@ -3,7 +3,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
-namespace larp {
+namespace cloudy {
 // Decides when to read the next captured frame. A plain timer keeps whatever offset
 // it has from the compositor, so every frame could wait almost a full refresh before
 // it is read. When the source runs at a whole multiple of the wanted rate, this clock
@@ -36,4 +36,4 @@ class FrameClock {
     Duration period_;
     Time due_;
 };
-} // namespace larp
+} // namespace cloudy

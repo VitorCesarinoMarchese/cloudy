@@ -3,7 +3,9 @@
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use std::net::Ipv4Addr;
 
-const PREFIX: &str = "LARP-";
+const PREFIX: &str = "CLOUDY-";
+/// From before the app was renamed. Friends may still have these codes.
+const OLD_PREFIX: &str = "LARP-";
 const VERSION: u8 = 1;
 const BODY: usize = 1 + 4 + 2 + 32;
 
@@ -40,7 +42,8 @@ impl Invite {
         }
         let body = text
             .strip_prefix(PREFIX)
-            .ok_or("That isn't a LARP code. It should start with LARP-")?;
+            .or_else(|| text.strip_prefix(OLD_PREFIX))
+            .ok_or("That isn't a Cloudy code. It should start with CLOUDY-")?;
         let damaged = "That code is incomplete. Copy all of it and try again.";
         let bytes = URL_SAFE_NO_PAD.decode(body).map_err(|_| damaged)?;
         if bytes.len() != BODY + 4 {
@@ -51,7 +54,7 @@ impl Invite {
             return Err(damaged);
         }
         if body[0] != VERSION {
-            return Err("That code is from a different version of LARP. Update both sides.");
+            return Err("That code is from a different version of Cloudy. Update both sides.");
         }
         let host = Ipv4Addr::new(body[1], body[2], body[3], body[4]);
         let port = u16::from_be_bytes([body[5], body[6]]);
@@ -85,6 +88,13 @@ mod tests {
     }
 
     #[test]
+    fn accepts_a_code_from_before_the_rename() {
+        let code = invite().code().replace(PREFIX, OLD_PREFIX);
+        assert!(code.starts_with("LARP-"));
+        assert_eq!(Invite::parse(&code), Ok(invite()));
+    }
+
+    #[test]
     fn rejects_every_changed_or_missing_character() {
         let code = invite().code();
         for i in 0..code.len() {
@@ -93,7 +103,7 @@ mod tests {
             changed[i] = if changed[i] == b'A' { b'B' } else { b'A' };
             assert!(Invite::parse(std::str::from_utf8(&changed).unwrap()).is_err());
         }
-        for text in ["", "hello", "LARP-", "LARP-é", "larp"] {
+        for text in ["", "hello", "CLOUDY-", "CLOUDY-é", "cloudy", "LARP-"] {
             assert!(Invite::parse(text).is_err());
         }
     }

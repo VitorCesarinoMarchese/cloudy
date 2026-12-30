@@ -5,7 +5,7 @@
 #include <vector>
 struct AVFrame;
 struct AVBufferRef;
-namespace larp {
+namespace cloudy {
 // Copies captured GPU buffers into pictures that NVENC reads, scaled to one output size.
 // Pixels never pass through the CPU's memory. CUDA cannot import a compositor's buffer
 // itself, so OpenGL draws it into a texture that both can use.
@@ -25,4 +25,4 @@ class NvidiaConverter {
 };
 // Empty if this GPU cannot import buffers, so capture falls back to shared memory.
 std::vector<std::uint64_t> nvidia_import_modifiers(AVBufferRef *device);
-} // namespace larp
+} // namespace cloudy

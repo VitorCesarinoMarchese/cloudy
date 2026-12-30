@@ -3,7 +3,7 @@
 #include "media/video_frame.hpp"
 #include <memory>
 #include <string_view>
-namespace larp {
+namespace cloudy {
 class VideoWindow {
   public:
     VideoWindow();
@@ -19,4 +19,4 @@ class VideoWindow {
     struct Impl;
     std::unique_ptr<Impl> impl_;
 };
-} // namespace larp
+} // namespace cloudy

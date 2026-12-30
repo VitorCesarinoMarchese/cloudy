@@ -9,7 +9,7 @@ import zlib
 build=pathlib.Path(sys.argv[1]).resolve()
 with tempfile.TemporaryDirectory() as temporary:
     path=pathlib.Path(temporary)/'capture.ppm'
-    client=subprocess.Popen([str(build/'larp-client'),'--raw','127.0.0.1','0','1',str(path)],stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
+    client=subprocess.Popen([str(build/'cloudy-client'),'--raw','127.0.0.1','0','1',str(path)],stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
     try:
         line=client.stdout.readline()
         assert line.startswith('Listening: '),(line,client.communicate())

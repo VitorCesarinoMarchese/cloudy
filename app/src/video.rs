@@ -1,4 +1,4 @@
-//! Receives decoded pictures from larp-client and draws them with the GPU.
+//! Receives decoded pictures from cloudy-client and draws them with the GPU.
 #![allow(unsafe_code)] // Every OpenGL call is unsafe. This is the only module that needs it.
 use eframe::{
     egui::{self, Rect, vec2},

@@ -1,4 +1,4 @@
-"""Export LARP study notes with portable Markdown links for GitHub and Obsidian."""
+"""Export Cloudy study notes with portable Markdown links for GitHub and Obsidian."""
 import argparse
 import os
 from pathlib import Path
@@ -9,9 +9,9 @@ from urllib.parse import quote, unquote
 def export(vault):
     destination = Path(__file__).resolve().parent
     project = destination.parent.parent
-    notes = sorted(vault.glob('LARP - *.md'))
+    notes = sorted(vault.glob('Cloudy - *.md'))
     if not notes:
-        raise ValueError('the source directory contains no LARP study notes')
+        raise ValueError('the source directory contains no Cloudy study notes')
     names = {path.stem for path in notes}
 
     def source_link(match):
@@ -37,10 +37,10 @@ def export(vault):
         text = re.sub(r'\[\[([^\]]+)\]\]', note_link, text)
         text = text.replace(str(project), '../..')
         (destination / path.name).write_text(text)
-    print(f'Exported {len(notes)} LARP notes.')
+    print(f'Exported {len(notes)} Cloudy notes.')
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('vault', type=Path, help='LARP note directory inside the Obsidian vault')
+    parser.add_argument('vault', type=Path, help='Cloudy note directory inside the Obsidian vault')
     export(parser.parse_args().vault)

@@ -2,7 +2,7 @@
 #include "protocol/resend.hpp"
 #include "transport/send_frame.hpp"
 #include <deque>
-namespace larp {
+namespace cloudy {
 // Remembers the last frames, so that lost packets can be sent again.
 class SentFrames {
     struct Frame {
@@ -47,4 +47,4 @@ class SentFrames {
         }
     }
 };
-} // namespace larp
+} // namespace cloudy

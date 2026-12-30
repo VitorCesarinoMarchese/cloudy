@@ -1,7 +1,7 @@
 #include "common/parent.hpp"
 #include "common/runtime.hpp"
 #include "host/h264_main.hpp"
-#ifdef LARP_CAPTURE
+#ifdef CLOUDY_CAPTURE
 #include "host/capture_main.hpp"
 #endif
 #include "platform/udp.hpp"
@@ -15,23 +15,23 @@
 #include <vector>
 int main(int argc, char **argv) {
     try {
-        larp::take_stop_on_eof(argc, argv);
-        const auto network = larp::take_network_options(argc, argv, larp::SessionRole::sender);
+        cloudy::take_stop_on_eof(argc, argv);
+        const auto network = cloudy::take_network_options(argc, argv, cloudy::SessionRole::sender);
         if (argc > 1 && std::string_view(argv[1]) == "--h264-synthetic")
             return h264_synthetic_main(argc, argv, network);
         if (argc > 1 &&
             (std::string_view(argv[1]) == "--capture" || std::string_view(argv[1]) == "--h264")) {
-#ifdef LARP_CAPTURE
+#ifdef CLOUDY_CAPTURE
             return capture_main(argc, argv, network);
 #else
             throw std::runtime_error("PipeWire capture was disabled at build time");
 #endif
         }
         if (argc != 6) {
-            std::cerr << "Usage: larp-host IPv4 PORT FRAMES BYTES FPS [--key-file PATH] [--bind IPv4 | --listen]\n";
+            std::cerr << "Usage: cloudy-host IPv4 PORT FRAMES BYTES FPS [--key-file PATH] [--bind IPv4 | --listen]\n";
             return 1;
         }
-        using namespace larp;
+        using namespace cloudy;
         const auto destination =
             Endpoint::parse(argv[1], static_cast<std::uint16_t>(number(argv[2], 1, 65535)));
         const auto frames = number(argv[3], 1, 1000000000),

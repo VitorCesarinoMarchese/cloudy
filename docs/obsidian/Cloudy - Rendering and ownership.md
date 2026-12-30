@@ -1,6 +1,6 @@
 ---
 tags:
-  - larp
+  - cloudy
   - technical-study
 project: ../..
 reviewed: 2026-10-03
@@ -46,6 +46,6 @@ Window buffers depend on window pixel size. The retained RGB surface is bounded 
 
 Release and sanitizer results must be interpreted separately. Milestone-six two-machine Tailscale acceptance is complete. The October 3 Release run decoded and presented all 900 frames at 30 FPS, with zero loss or corruption and receiver RSS fixed at 40,984 KiB across 190 samples. Two additional 300-frame sanitizer runs presented 277 and 294 frames respectively; their losses remain recorded rather than being described as perfect delivery.
 
-The later encrypted restart checks use SDL dummy displays and synthetic video, so they can run with the screen locked. They verify presentation calls and recovery, not physical window appearance or monitor scanout. See [LARP - Session security and recovery](LARP%20-%20Session%20security%20and%20recovery.md).
+The later encrypted restart checks use SDL dummy displays and synthetic video, so they can run with the screen locked. They verify presentation calls and recovery, not physical window appearance or monitor scanout. See [Cloudy - Session security and recovery](Cloudy%20-%20Session%20security%20and%20recovery.md).
 
 Sources: [window API](../../render/window.hpp), [SDL implementation](../../render/window_sdl.cpp), [receiver ownership](../../client/main.cpp), [rendering comparison and measurements](../rendering.md), [recovery tests](../../tests/view_recovery.py).

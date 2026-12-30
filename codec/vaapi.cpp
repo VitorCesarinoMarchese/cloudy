@@ -10,7 +10,7 @@ extern "C" {
 #include <va/va.h>
 #include <va/va_drmcommon.h>
 #include <va/va_vpp.h>
-namespace larp {
+namespace cloudy {
 namespace {
 void check(int result) {
     if (result < 0) {
@@ -201,4 +201,4 @@ std::vector<std::uint64_t> vaapi_import_modifiers() {
     // the compositor's copy into it costs no CPU time.
     return {DRM_FORMAT_MOD_LINEAR};
 }
-} // namespace larp
+} // namespace cloudy

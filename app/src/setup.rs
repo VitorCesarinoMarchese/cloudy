@@ -33,9 +33,16 @@ fn folder() -> Result<PathBuf, String> {
     } else {
         variable("XDG_CONFIG_HOME").or_else(|| variable("HOME").map(|home| home.join(".config")))
     };
-    let folder = base
-        .ok_or("LARP can't find a folder for its settings.")?
-        .join("larp");
+    folder_in(&base.ok_or("Cloudy can't find a folder for its settings.")?)
+}
+
+fn folder_in(base: &Path) -> Result<PathBuf, String> {
+    let folder = base.join("cloudy");
+    // The app was called LARP before. Keep the codes from then.
+    let old = base.join("larp");
+    if !folder.exists() && old.is_dir() {
+        fs::rename(&old, &folder).map_err(|error| format!("Can't move {}: {error}", old.display()))?;
+    }
     fs::create_dir_all(&folder).map_err(|error| format!("Can't create {}: {error}", folder.display()))?;
     Ok(folder)
 }
@@ -59,10 +66,10 @@ pub fn address() -> Result<Ipv4Addr, String> {
             Err(error) => return Err(format!("Tailscale did not start: {error}")),
         }
     }
-    Err("LARP needs Tailscale. Install it, sign in, and try again.".into())
+    Err("Cloudy needs Tailscale. Install it, sign in, and try again.".into())
 }
 
-// larp-keygen makes a file that only this user can read, on Linux and on Windows.
+// cloudy-keygen makes a file that only this user can read, on Linux and on Windows.
 fn new_key(path: &Path) -> Result<(), String> {
     match fs::remove_file(path) {
         Err(error) if error.kind() != ErrorKind::NotFound => {
@@ -70,11 +77,11 @@ fn new_key(path: &Path) -> Result<(), String> {
         }
         _ => {}
     }
-    let output = quiet(program("larp-keygen")?)
+    let output = quiet(program("cloudy-keygen")?)
         .arg(path)
         .stdin(Stdio::null())
         .output()
-        .map_err(|error| format!("larp-keygen did not start: {error}"))?;
+        .map_err(|error| format!("cloudy-keygen did not start: {error}"))?;
     if output.status.success() {
         Ok(())
     } else {
@@ -141,4 +148,26 @@ pub fn remembered() -> Option<Invite> {
         port: port.parse().ok()?,
         key: read_key(&folder.join(FRIEND_KEY))?,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keeps_the_codes_from_before_the_rename() {
+        let base = std::env::temp_dir().join(format!("cloudy-settings-{}", std::process::id()));
+        fs::create_dir_all(base.join("larp")).unwrap();
+        fs::write(base.join("larp").join(SHARE_KEY), "old").unwrap();
+        let folder = folder_in(&base).unwrap();
+        assert_eq!(fs::read_to_string(folder.join(SHARE_KEY)).unwrap(), "old");
+        assert!(!base.join("larp").exists());
+
+        // Later runs leave the new folder alone, even if the old app ran again.
+        fs::create_dir_all(base.join("larp")).unwrap();
+        fs::write(base.join("larp").join(SHARE_KEY), "older").unwrap();
+        assert_eq!(folder_in(&base).unwrap(), folder);
+        assert_eq!(fs::read_to_string(folder.join(SHARE_KEY)).unwrap(), "old");
+        fs::remove_dir_all(&base).unwrap();
+    }
 }

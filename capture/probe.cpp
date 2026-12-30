@@ -6,20 +6,20 @@
 int main(int argc, char **argv) {
     try {
         if (argc != 2 && argc != 3) {
-            std::cerr << "Usage: larp-capture-probe SECONDS [OUTPUT.ppm]\n";
+            std::cerr << "Usage: cloudy-capture-probe SECONDS [OUTPUT.ppm]\n";
             return 1;
         }
-        const auto seconds = larp::number(argv[1], 1, 3600);
+        const auto seconds = cloudy::number(argv[1], 1, 3600);
         std::cout << "Select a screen in the desktop portal.\n" << std::flush;
-        auto capture = larp::open_screen_capture(30);
-        std::vector<std::byte> pixels(larp::preview_capacity);
-        const auto start = larp::now_us();
+        auto capture = cloudy::open_screen_capture(30);
+        std::vector<std::byte> pixels(cloudy::preview_capacity);
+        const auto start = cloudy::now_us();
         std::uint64_t frames = 0, changes = 0, previous = 0;
-        while (larp::now_us() - start < std::uint64_t(seconds) * 1000000) {
+        while (cloudy::now_us() - start < std::uint64_t(seconds) * 1000000) {
             if (auto frame = capture->next(std::chrono::milliseconds(100))) {
-                const auto &source = std::get<larp::PackedPixels>(frame->pixels);
-                const auto preview = larp::preview_size({source.width, source.height});
-                if (!larp::copy_rgb(source, pixels, preview))
+                const auto &source = std::get<cloudy::PackedPixels>(frame->pixels);
+                const auto preview = cloudy::preview_size({source.width, source.height});
+                if (!cloudy::copy_rgb(source, pixels, preview))
                     throw std::runtime_error("cannot convert captured pixels");
                 if (!frames)
                     std::cout << "Preview: " << preview.width << 'x' << preview.height << '\n'

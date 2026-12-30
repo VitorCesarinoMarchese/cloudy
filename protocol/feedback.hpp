@@ -4,7 +4,7 @@
 #include <cstdint>
 #include <optional>
 #include <span>
-namespace larp {
+namespace cloudy {
 inline constexpr std::size_t probe_size = 32, feedback_size = 96, keyframe_request_size = 16;
 struct Probe {
     std::uint64_t session, sequence, sent_us;
@@ -106,4 +106,4 @@ inline std::optional<Feedback> decode_feedback(std::span<const std::byte> in) {
         return {};
     return result;
 }
-} // namespace larp
+} // namespace cloudy

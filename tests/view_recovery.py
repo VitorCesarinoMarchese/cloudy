@@ -35,7 +35,7 @@ def capture_frames(build):
         sink.bind(('127.0.0.1', 0))
         sink.settimeout(5)
         host = subprocess.Popen(
-            [str(build / 'larp-host'), '--h264-synthetic', '127.0.0.1',
+            [str(build / 'cloudy-host'), '--h264-synthetic', '127.0.0.1',
              str(sink.getsockname()[1]), '3', '10', '--intra'], stdout=log, stderr=log)
         frames = {}
         try:
@@ -71,7 +71,7 @@ def run(build, desktop):
         environment['SDL_VIDEO_DRIVER'] = 'dummy'
     with tempfile.TemporaryFile(mode='w+') as errors:
         client = subprocess.Popen(
-            [str(build / 'larp-client'), '--view-h264', '127.0.0.1', '0', '3', '50'],
+            [str(build / 'cloudy-client'), '--view-h264', '127.0.0.1', '0', '3', '50'],
             stdout=subprocess.PIPE, stderr=errors, text=True, env=environment)
         try:
             line = read_line(client.stdout, 5)

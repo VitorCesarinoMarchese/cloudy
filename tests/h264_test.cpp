@@ -10,7 +10,7 @@
             throw std::runtime_error(#x);                                                          \
     } while (false)
 int main(int argc, char **argv) {
-    using namespace larp;
+    using namespace cloudy;
     const auto encode_backend = argc > 1 ? parse_codec_backend(argv[1]) : CodecBackend::software;
     const auto decode_backend = argc > 2 ? parse_codec_backend(argv[2]) : CodecBackend::software;
     H264Encoder encoder(320, 180, 30, encode_backend);

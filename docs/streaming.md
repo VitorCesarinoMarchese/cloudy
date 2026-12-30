@@ -5,8 +5,8 @@ now go up to 1920×1080 at 60 FPS, and each frame normally describes only what
 changed since the one before it.
 
 ```sh
-./build-release/larp-client --view-h264 127.0.0.1 5000 60
-./build-release/larp-host --h264 127.0.0.1 5000 30 30 --adaptive 8000
+./build-release/cloudy-client --view-h264 127.0.0.1 5000 60
+./build-release/cloudy-host --h264 127.0.0.1 5000 30 30 --adaptive 8000
 ```
 
 | Host option | Meaning |

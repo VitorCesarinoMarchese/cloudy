@@ -4,7 +4,7 @@
 #include <algorithm>
 #include <stdexcept>
 #include <utility>
-namespace larp {
+namespace cloudy {
 class RateControl {
     std::uint64_t session_, sequence_ = 0, last_sequence_ = 0;
     std::array<Probe, 8> probes_{};
@@ -133,4 +133,4 @@ class RateControl {
             decrease(now);
     }
 };
-} // namespace larp
+} // namespace cloudy

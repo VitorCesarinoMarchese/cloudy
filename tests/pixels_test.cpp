@@ -7,7 +7,7 @@
             throw std::runtime_error(#x);                                                          \
     } while (false)
 int main() {
-    using namespace larp;
+    using namespace cloudy;
     std::array<std::byte, 24> source{};
     source[0] = std::byte{1};
     source[1] = std::byte{2};

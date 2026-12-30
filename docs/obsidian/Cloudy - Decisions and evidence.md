@@ -1,6 +1,6 @@
 ---
 tags:
-  - larp
+  - cloudy
   - technical-study
 project: ../..
 reviewed: 2026-10-03
@@ -8,7 +8,7 @@ reviewed: 2026-10-03
 
 # Decisions and evidence
 
-LARP's recorded decisions favor bounded storage, explicit ownership, and independently testable stages. The sources below explain actual tradeoffs. They do not establish that every constant is optimal or every alternative was evaluated.
+Cloudy's recorded decisions favor bounded storage, explicit ownership, and independently testable stages. The sources below explain actual tradeoffs. They do not establish that every constant is optimal or every alternative was evaluated.
 
 ## One active frame trades completeness for bounded state
 
@@ -28,7 +28,7 @@ The software codec guide explicitly chooses SPS, PPS, and an IDR picture in ever
 
 The strict one-packet, one-image API makes unexpected buffered output an error. The protocol deliberately supports one preview profile rather than arbitrary video files.
 
-This is the foundation for [LARP - H264 codec and recovery](LARP%20-%20H264%20codec%20and%20recovery.md). Adaptive mode changes rate control but preserves independent pictures.
+This is the foundation for [Cloudy - H264 codec and recovery](Cloudy%20-%20H264%20codec%20and%20recovery.md). Adaptive mode changes rate control but preserves independent pictures.
 
 Sources: [software codec decisions](../software-h264.md), implementation commit `1ca24c4`, acceptance record `e5e2178`.
 
@@ -46,7 +46,7 @@ The capture investigation reproduced a leak using only repeated PipeWire context
 
 This fix changed the application's own context construction and has a dedicated regression. It did not suppress leak reports or alter system PipeWire settings.
 
-The NVIDIA investigation is different. A standalone `cuInit(0)` process, without FFmpeg or LARP codec linkage, reproduced 183 leaked bytes in four allocations. A hundred initialization calls did not multiply that baseline.
+The NVIDIA investigation is different. A standalone `cuInit(0)` process, without FFmpeg or Cloudy codec linkage, reproduced 183 leaked bytes in four allocations. A hundred initialization calls did not multiply that baseline.
 
 Private vendor-profile experiments made the leak appear or disappear with the `CudaNoStablePerfLimit` profile name. The documented hypothesis is that replacing a built-in profile loses an earlier allocation. That remains an inference because the driver source is unavailable.
 
@@ -86,13 +86,13 @@ Source: [bandwidth experiments and benchmark correction](../bandwidth.md). These
 
 ## Tailscale connectivity and authenticated sessions have separate roles
 
-Milestone 12 retains Tailscale for routing and adds authentication and recovery within LARP. The session layer uses libsodium rather than implementing a cryptographic algorithm. It derives separate directional keys for each handshake, rejects reused application counters, and starts a fresh generation after heartbeat failure.
+Milestone 12 retains Tailscale for routing and adds authentication and recovery within Cloudy. The session layer uses libsodium rather than implementing a cryptographic algorithm. It derives separate directional keys for each handshake, rejects reused application counters, and starts a fresh generation after heartbeat failure.
 
 Frames produced during reconnection are discarded rather than retained for later delivery. This preserves bounded storage and avoids delivering a backlog after recovery. The shared-key design has no forward secrecy: a compromised key exposes recorded sessions and allows impersonation. The automated checks establish tested behavior, not an independent security audit.
 
 Local Release and sanitizer suites passed 26 tests each. Remote Release passed 24 tests, and remote non-NVIDIA sanitizers passed 21. Final targeted session checks passed after the last refinements. The encrypted two-machine runs recovered after both sender and receiver restarts, with zero corruption and no sanitizer diagnostics.
 
-Sources: [session implementation](../../transport/session.cpp), [acceptance report](../session-verification.md), [source manifest](../../benchmarks/results/milestone-twelve-source.log). See [LARP - Session security and recovery](LARP%20-%20Session%20security%20and%20recovery.md).
+Sources: [session implementation](../../transport/session.cpp), [acceptance report](../session-verification.md), [source manifest](../../benchmarks/results/milestone-twelve-source.log). See [Cloudy - Session security and recovery](Cloudy%20-%20Session%20security%20and%20recovery.md).
 
 ## History anchors
 
@@ -113,4 +113,4 @@ The local record does not establish the optimal control thresholds, arbitrary-pa
 
 The reviewed history and documents also do not provide a detailed comparative rationale for choosing C++ over another language or this custom media transport over every existing protocol. The code shows the chosen implementation. It cannot establish those broader motivations on its own.
 
-Return to [LARP - Study map](LARP%20-%20Study%20map.md) or continue with [LARP - Study exercises](LARP%20-%20Study%20exercises.md).
+Return to [Cloudy - Study map](Cloudy%20-%20Study%20map.md) or continue with [Cloudy - Study exercises](Cloudy%20-%20Study%20exercises.md).

@@ -5,7 +5,7 @@
 #include <optional>
 #include <span>
 #include <variant>
-namespace larp {
+namespace cloudy {
 // Pixels are borrowed from the capture backend until release() or the next next().
 struct CapturedFrame {
     std::variant<PackedPixels, DmaBufPixels> pixels;
@@ -28,4 +28,4 @@ class ScreenCapture {
 // modifiers, and as PackedPixels otherwise.
 std::unique_ptr<ScreenCapture> open_screen_capture(unsigned fps,
                                                    std::span<const std::uint64_t> modifiers = {});
-} // namespace larp
+} // namespace cloudy

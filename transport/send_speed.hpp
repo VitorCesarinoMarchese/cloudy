@@ -3,7 +3,7 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
-namespace larp {
+namespace cloudy {
 // Decides how much faster than the careful default a frame may leave. Spreading
 // packets protects small queues but delays every frame, so the speed doubles for
 // each second without loss. A loss restores the default, and each further loss
@@ -50,4 +50,4 @@ class SendSpeed {
         return std::min(careful, std::max(careful / speed_, shortest));
     }
 };
-} // namespace larp
+} // namespace cloudy
