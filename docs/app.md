@@ -8,6 +8,8 @@ to capture and send, and `cloudy-client` to receive and decode, and draws the vi
 
 ## Use it
 
+New to Cloudy? The [tutorial](tutorial.md) shows each step with pictures.
+
 Get [the Linux download](download.md), or [build it](#build-it).
 
 Both people need [Tailscale](https://tailscale.com/download), signed in.
