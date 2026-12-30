@@ -1,10 +1,13 @@
 //! Runs the C++ programs that capture, send, receive and show the video.
 use crate::video::Screen;
 use std::{
-    io::{BufRead, BufReader, Read},
+    io::{BufRead, BufReader, Read, Write},
     path::PathBuf,
-    process::{Child, Command, Stdio},
-    sync::mpsc::{Receiver, Sender, channel},
+    process::{Child, ChildStdin, Command, Stdio},
+    sync::{
+        Arc, Mutex,
+        mpsc::{Receiver, Sender, channel},
+    },
     thread,
     time::Duration,
 };
@@ -42,25 +45,40 @@ pub fn quiet(program: impl AsRef<std::ffi::OsStr>) -> Command {
     command
 }
 
+/// Writes lines to a program's standard input. That closes when this app ends, however that
+/// happens, and the program then stops.
+#[derive(Clone)]
+pub struct Speaker(Arc<Mutex<ChildStdin>>);
+
+impl Speaker {
+    pub fn tell(&self, line: &str) {
+        if let Ok(mut input) = self.0.lock() {
+            let _ = writeln!(input, "{line}"); // If the program ended, that is noticed elsewhere.
+        }
+    }
+}
+
 /// A running program. Dropping it stops the program, and with it the stream.
 pub struct Process {
     child: Child,
+    speaker: Speaker,
     lines: Receiver<String>,
     last_line: String,
 }
 
 impl Process {
     /// wake runs on another thread after each line and when the program ends. With a screen,
-    /// standard output carries pictures for it, and the lines come from standard error.
+    /// standard output carries pictures for it, and the lines come from standard error. With a tap,
+    /// that gets a copy of each line.
     pub fn start(
         name: &str,
         arguments: &[String],
         screen: Option<Screen>,
+        tap: Option<Sender<String>>,
         wake: impl Fn(Duration) + Clone + Send + 'static,
     ) -> Result<Self, String> {
         let mut child = quiet(program(name)?)
             .args(arguments)
-            // Never written to. It closes when this app ends, however that happens.
             .arg("--stop-on-eof")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -68,6 +86,7 @@ impl Process {
             .spawn()
             .map_err(|error| format!("{name} did not start: {error}"))?;
         let (sender, lines) = channel();
+        let input = child.stdin.take().expect("stdin is piped");
         let output = child.stdout.take().expect("stdout is piped");
         let errors = child.stderr.take().expect("stderr is piped");
         match screen {
@@ -75,14 +94,19 @@ impl Process {
                 let wake = wake.clone();
                 thread::spawn(move || screen.follow(output, wake));
             }
-            None => forward(output, sender.clone(), wake.clone()),
+            None => forward(output, sender.clone(), tap, wake.clone()),
         }
-        forward(errors, sender, wake);
+        forward(errors, sender, None, wake);
         Ok(Self {
             child,
+            speaker: Speaker(Arc::new(Mutex::new(input))),
             lines,
             last_line: String::new(),
         })
+    }
+
+    pub fn speaker(&self) -> &Speaker {
+        &self.speaker
     }
 
     /// Lines printed since the last call, without waiting.
@@ -128,11 +152,15 @@ impl Drop for Process {
 fn forward(
     stream: impl Read + Send + 'static,
     sender: Sender<String>,
+    tap: Option<Sender<String>>,
     wake: impl Fn(Duration) + Send + 'static,
 ) {
     thread::spawn(move || {
         for line in BufReader::new(stream).split(b'\n').map_while(Result::ok) {
             let line = String::from_utf8_lossy(&line).trim_end().to_owned();
+            if let Some(tap) = &tap {
+                let _ = tap.send(line.clone());
+            }
             if sender.send(line).is_err() {
                 return;
             }
