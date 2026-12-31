@@ -2,7 +2,7 @@
 
 [The app](app.md), screen capture, sound, the receiver, software H.264, adaptive bitrate, and
 encrypted sessions work on Windows 10 or newer, with or without Tailscale.
-`--codec nvidia` builds too, but has never run on Windows with an NVIDIA GPU. There is
+`--codec nvidia` encodes on a GTX 1660 Ti, and the app uses it by itself. Decoding with it is untested. There is
 no GPU codec for Intel and AMD on Windows.
 
 ## Installer
@@ -81,15 +81,16 @@ machine, in both directions (`tests/interop.py`). WSL 2 runs a real Linux kernel
 its own network address. Synthetic bytes and adaptive 1280x720 H.264 pass, each in
 plaintext and encrypted.
 
-On a real PC (Windows 11, GTX 1660 Ti, 1920x1080 monitor), the installed app shared the screen with a Linux
-laptop on 2026-12-31, by hand and without measurements.
+On a real PC (Windows 11, GTX 1660 Ti, 1920x1080 monitor), the installed app shared the screen and the music
+of a browser with a Linux laptop on 2026-12-31. The picture was smooth to the eye. The speed was not measured.
+The same PC also encoded five synthetic 1920x1080 frames with NVENC.
 
 Not tested:
 
 - the speed, delay and processor use of capture on a real PC, and changes of resolution
 - the real Discord app and real games
 - watching on a real Windows display
-- `--codec nvidia`; without a driver it stops with an error, as it should
+- decoding with `--codec nvidia`, and its five hardware tests
 - compilers other than MSYS2's Clang
 
 For these reasons milestones 8 through 11 stay unchecked.
