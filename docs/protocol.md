@@ -64,6 +64,20 @@ because a packet can get lost, and the host keeps the first name of each session
 
 The name proves nothing. Anyone with the key can send any name.
 
+## Sound
+
+With `--sound`, the host sends one packet for every 10 ms of [sound](sound.md). Receivers from
+before this ignore it.
+
+| Offset | Bytes | Meaning |
+|---|---|---|
+| 0 | 4 | Magic `0x4c414642` |
+| 4 | 2 | Version `1` |
+| 6 | 2 | Type `6` |
+| 8 | 8 | Sequence number, from 1 |
+| 16 | 2 | Size of the first Opus packet, 1 to 500 |
+| 18 | 1 to 1,000 | This Opus packet, then the previous one again, at most 500 bytes each |
+
 ## Receiver behavior
 
 The receiver keeps one frame. A greater frame ID replaces an incomplete frame. Lower IDs and packets for completed or expired frames are stale. By default, expiry occurs 100,000 microseconds after the first packet's local receipt and does not extend on duplicates. The client accepts a timeout from 1 through 1,000 ms. The application checks expiry between receives, with a poll timeout of the smaller of 10 ms and the configured frame timeout during silence. Scheduling delays and frame processing can delay expiry beyond the deadline.

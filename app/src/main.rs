@@ -19,7 +19,7 @@ use eframe::egui::{ScrollArea, text_selection::CCursorRange};
 use fit::Fit;
 use friends::{Friend, Friends, Nicknames};
 use invite::Invite;
-use setup::{Allowed, Connection};
+use setup::{Allowed, Connection, Sound};
 use sky::{CREAM, INK, Sky};
 use std::{sync::Arc, time::Duration};
 use stream::Stream;
@@ -44,6 +44,9 @@ const STATUS: f32 = 190.0;
 const ROWS: f32 = 3.0 * ROW;
 const ROW: f32 = 28.0;
 const COLUMN: f32 = 404.0;
+/// The height of the volume slider over a video, and of the gap below it.
+const SOUND: f32 = 28.0;
+const GAP: f32 = 10.0;
 /// Seconds that the video controls stay after the mouse moved.
 const LINGER: f32 = 2.5;
 const MARGIN: f32 = 28.0;
@@ -128,6 +131,7 @@ struct App {
     /// What friends see.
     name: String,
     connection: Connection,
+    sound: Sound,
     error: Option<String>,
     sky: Sky,
     clouds: TextureHandle,
@@ -175,6 +179,7 @@ fn main() -> eframe::Result {
                 page: Page::Home,
                 name: setup::own_name(),
                 connection: setup::connection(),
+                sound: setup::sound(),
                 error: None,
                 sky,
                 clouds,
@@ -199,7 +204,7 @@ fn style(context: &egui::Context) {
     context.set_fonts(fonts);
     context.set_theme(Theme::Light); // The clouds are the theme.
     context.all_styles_mut(|style| {
-        style.spacing.item_spacing = vec2(10.0, 10.0);
+        style.spacing.item_spacing = vec2(GAP, GAP);
         style.spacing.icon_spacing = 8.0;
         for font in style.text_styles.values_mut() {
             *font = FontId::proportional(BODY);
@@ -299,7 +304,14 @@ impl App {
             self.error = None;
             self.page = Page::Join(JoinPage::new(ui.ctx()));
         }
-        ui.add_space(4.0);
+        let sound = ui
+            .checkbox(&mut self.sound.share, "Share sound too, except voice chat")
+            .on_hover_text(
+                "Friends hear your games, music and browser. Discord and other call apps stay out.",
+            );
+        if sound.changed() {
+            self.error = setup::save_sound(self.sound).err();
+        }
         self.error(ui);
         ui.horizontal(|ui| {
             match self.connection {
@@ -538,6 +550,7 @@ impl App {
             pos2(window.center().x, window.max.y - 50.0),
             vec2(COLUMN.min(window.width() - 32.0), 52.0),
         );
+        let bar = bar.with_min_y(bar.min.y - SOUND - GAP);
         let (still, inside, on_bar) = ui.input(|input| {
             let pointer = &input.pointer;
             let on_bar = pointer.hover_pos().is_some_and(|position| bar.contains(position));
@@ -546,10 +559,15 @@ impl App {
         let by_keyboard = context.memory(|memory| memory.focused().is_some())
             || ui.input(|input| input.key_pressed(egui::Key::Tab));
         let mut done = false;
+        let mut sound = self.sound;
+        if ui.input(|input| input.key_pressed(egui::Key::M)) {
+            sound.muted = !sound.muted;
+        }
         if (inside && still < LINGER) || on_bar || by_keyboard {
             context.request_repaint_after(Duration::from_secs_f32((LINGER - still).max(0.1)));
             ui.painter().rect_filled(bar.expand(6.0), 0, CREAM); // Visible on any picture.
             ui.scope_builder(egui::UiBuilder::new().max_rect(bar), |ui| {
+                volume(ui, &mut sound);
                 ui.columns(2, |columns| {
                     let text = if fullscreen { "Window" } else { "Full screen" };
                     toggle |= button(&mut columns[0], text, false, 52.0).clicked();
@@ -559,10 +577,25 @@ impl App {
         } else if inside {
             context.set_cursor_icon(CursorIcon::None);
         }
+        if sound != self.sound {
+            self.sound = sound;
+            if let Page::Watch(stream) = &mut self.page {
+                stream.play(sound);
+            }
+        }
         if toggle {
             context.send_viewport_cmd(ViewportCommand::Fullscreen(!fullscreen));
         }
         done
+    }
+
+    /// Saves the volume for the next time. Losing it is no reason to bother anyone.
+    fn keep_volume(&self) {
+        if self.sound != setup::sound()
+            && let Err(error) = setup::save_sound(self.sound)
+        {
+            eprintln!("{error}");
+        }
     }
 
     /// Follows the running stream, and returns home when it ends.
@@ -572,6 +605,7 @@ impl App {
             Page::Home | Page::Join(_) | Page::Settings(_) => return,
         };
         if let Some(result) = stream.update() {
+            self.keep_volume();
             self.error = result.err();
             self.page = match self.page {
                 Page::Watch(_) => Page::Join(JoinPage::new(context)),
@@ -601,6 +635,28 @@ fn open_with_desktop(url: &str) -> bool {
     // It can last as long as the browser, so something has to wait for it.
     std::thread::spawn(move || opener.wait());
     true
+}
+
+/// How loud the friend's PC is. The word keeps its width, so the slider never moves.
+fn volume(ui: &mut egui::Ui, sound: &mut Sound) {
+    let size = vec2(ui.available_width(), SOUND);
+    ui.allocate_ui_with_layout(size, Layout::left_to_right(Align::Center), |ui| {
+        ui.set_min_height(SOUND);
+        let text = if sound.muted { "Unmute" } else { "Mute" };
+        ui.allocate_ui_with_layout(vec2(70.0, SOUND), Layout::left_to_right(Align::Center), |ui| {
+            ui.set_min_width(70.0);
+            if ui.link(text).clicked() {
+                sound.muted = !sound.muted;
+            }
+        });
+        ui.spacing_mut().slider_width = ui.available_width() - 12.0;
+        let slider = egui::Slider::new(&mut sound.volume, 0..=100)
+            .show_value(false)
+            .trailing_fill(true);
+        if ui.add(slider).on_hover_text("Volume").changed() {
+            sound.muted = false;
+        }
+    });
 }
 
 fn name_field(ui: &mut egui::Ui, name: &mut String) {
@@ -840,6 +896,7 @@ impl eframe::App for App {
         {
             let screen = stream.screen.clone();
             if self.video(ui, screen) {
+                self.keep_volume();
                 self.page = Page::Home;
                 self.fit_window(ui.ctx());
             }

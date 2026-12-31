@@ -14,6 +14,7 @@ changed since the one before it.
 | `--size WxH` | Largest picture to send, from 2x2 through 1920x1080. Capture keeps the screen's aspect ratio and never upscales; its default is 1920x1080. `--h264-synthetic` uses exactly this size, rounded down to even numbers, and defaults to 320x180 |
 | `--intra` | Make every frame independent, as before. It costs much more bandwidth but needs no recovery |
 | `--codec vaapi` | Encode on an Intel or AMD GPU, at a fraction of the CPU time; see [VAAPI](vaapi.md) |
+| `--sound` | Also send [sound](sound.md). The receiver plays it with its own `--sound` |
 | `--adaptive KBPS` | Follow receiver feedback, starting at this bitrate; see [adaptive streaming](adaptive.md) |
 
 Raw `--capture` previews remain limited to 320×180.

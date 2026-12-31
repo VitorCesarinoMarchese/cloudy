@@ -133,7 +133,8 @@ Friends who watch you don't choose anything. Their Cloudy sees from your code ho
 | "You didn't choose a screen" | Click **Share my screen** again, and accept when your desktop asks. |
 | "Cloudy is already sharing" | Close the other Cloudy window that is sharing. |
 | The video is blurry or stutters | Use a cable or move closer to the Wi-Fi. Everyone gets the same video, so one slow viewer lowers the quality for all. Each viewer needs up to 8 Mbps of the sharer's upload. |
-| There is no sound | Cloudy doesn't send sound yet. Use a voice call next to it. |
+| There is no sound | Both of you need the newest Cloudy. The one who shares needs **Share sound too** ticked, and the one who watches should move the mouse over the video and check **Mute** and the volume. |
+| Your friend hears their own voice | You are on a call in your browser. Use the Discord app instead, or untick **Share sound too**. |
 
 Something else? [Open an issue](https://github.com/VitorCesarinoMarchese/cloudy/issues) and say what
 you clicked and what you saw. Don't include your code.

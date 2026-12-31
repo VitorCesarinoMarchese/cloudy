@@ -65,6 +65,7 @@ PipeWire checks were completed with an unlocked desktop.
 - [[development|Run the programs by hand]]
 - [[capture|Capture a Linux screen through PipeWire]]
 - [[streaming|Stream a screen at up to 1080p]]
+- [[sound|Share sound without the voice chat]]
 - [[vaapi|Encode and decode on Intel and AMD GPUs]]
 - [[software-h264|Encode and decode software H.264]]
 - [[rendering|Present received video in a window]]

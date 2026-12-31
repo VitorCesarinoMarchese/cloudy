@@ -47,8 +47,8 @@ export PATH=$work/go/bin:$PATH GOTOOLCHAIN=local
 
 # The linker takes the first directory that has a library in any form. These are static, so the
 # programs carry them. Everything that talks to the graphics card or desktop stays dynamic.
-cp "$libraries/libx264.a" "$libraries/libsodium.a" "$prefix/lib/"
-for library in x264 libsodium; do
+cp "$libraries/libx264.a" "$libraries/libsodium.a" "$libraries/libopus.a" "$prefix/lib/"
+for library in x264 libsodium opus; do
   sed "s|^libdir=.*|libdir=$prefix/lib|" "$libraries/pkgconfig/$library.pc" \
     > "$prefix/lib/pkgconfig/$library.pc"
 done
@@ -83,8 +83,9 @@ rm -rf "$app"
 install -D -t "$app/usr/bin" "$work/cloudy"/cloudy-{host,client,keygen} "$work/app/release/cloudy" \
   "$work/link/cloudy-link"
 strip "$app/usr/bin"/*
-# Only used where the system has no libva, so that Cloudy still starts there.
-install -D -m 644 -t "$app/usr/lib/fallback" "$libraries"/libva{,-drm}.so.2
+# Only used where the system has none, so that Cloudy still starts there.
+install -D -m 644 -t "$app/usr/lib/fallback/libva" "$libraries"/libva{,-drm}.so.2
+install -D -m 644 -t "$app/usr/lib/fallback/libpipewire" "$libraries/libpipewire-0.3.so.0"
 install -m 755 "$source/packaging/linux/AppRun" "$app/AppRun"
 install -m 644 "$source/packaging/linux/cloudy.desktop" "$source/packaging/linux/cloudy.png" "$app/"
 ln -s cloudy.png "$app/.DirIcon"
@@ -96,7 +97,7 @@ install -D -m 644 "$source/LICENSE" "$licenses/cloudy"
 install -m 644 "$source/app/assets/DepartureMono-LICENSE.txt" "$licenses/departure-mono"
 install -m 644 "$work/ffmpeg/COPYING.GPLv2" "$licenses/ffmpeg"
 install -m 644 "$source/packaging/linux/LICENSES.txt" "$licenses/README"
-for package in libx264-dev libsodium-dev libva2 libstdc++-12-dev; do
+for package in libx264-dev libsodium-dev libopus-dev libva2 libpipewire-0.3-0 libstdc++-12-dev; do
   install -m 644 "/usr/share/doc/$package/copyright" "$licenses/$package"
 done
 python3 "$source/packaging/linux/rust_licenses.py" "$source/app/Cargo.toml" > "$licenses/rust-crates"

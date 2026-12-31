@@ -2,19 +2,24 @@
 #include "codec/h264.hpp"
 #include "codec/options.hpp"
 #include "common/runtime.hpp"
+#ifdef CLOUDY_SOUND
+#include "host/shared_sound.hpp"
+#include "host/test_tone.hpp"
+#endif
 #include "transport/audience.hpp"
 #include "transport/send_frame.hpp"
 #include <iostream>
 #include <thread>
 #include <vector>
-int h264_synthetic_main(int argc, char **argv, const cloudy::NetworkOptions &network) {
+int h264_synthetic_main(int argc, char **argv, [[maybe_unused]] bool with_sound,
+                        const cloudy::NetworkOptions &network) {
     using namespace cloudy;
     const auto options = encoder_options(argc, argv, preview_limit);
     if (argc < 6)
         throw std::invalid_argument(
             "Usage: cloudy-host --h264-synthetic IPv4 PORT FRAMES FPS "
             "[--size WxH] [--intra] [--codec software|nvidia|vaapi] [--adaptive KBPS] "
-            "[--key-file PATH] [--bind IPv4 | --listen]");
+            "[--sound] [--key-file PATH] [--bind IPv4 | --listen]");
     const auto destination =
         Endpoint::parse(argv[2], static_cast<std::uint16_t>(number(argv[3], 1, 65535)));
     const auto frames = number(argv[4], 1, 1000000000), fps = number(argv[5], 1, 60);
@@ -22,6 +27,14 @@ int h264_synthetic_main(int argc, char **argv, const cloudy::NetworkOptions &net
     const bool inter = options.coding == FrameCoding::inter;
     Audience audience(destination, network, options.bitrate, inter);
     audience.start();
+#ifdef CLOUDY_SOUND
+    std::unique_ptr<SharedSound> sound;
+    if (with_sound) {
+        sound = std::make_unique<SharedSound>(
+            [](SoundReady ready) { return std::make_unique<TestTone>(std::move(ready)); });
+        audience.add_sound([&] { return sound->take(); });
+    }
+#endif
     H264Encoder encoder(width, height, fps, options.backend, options.bitrate, options.coding);
     std::cout << "Encoder: " << encoder.name() << '\n' << std::flush;
     std::vector<std::byte> rgb(std::size_t(width) * height * 3), encoded(h264_capacity);
