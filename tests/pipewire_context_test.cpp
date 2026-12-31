@@ -1,4 +1,4 @@
-#include "capture/linux/context.hpp"
+#include "platform/pipewire.hpp"
 #include <stdexcept>
 int main() {
     struct Runtime {
@@ -14,7 +14,7 @@ int main() {
             pw_main_loop_new(nullptr), pw_main_loop_destroy);
         if (!loop)
             throw std::runtime_error("cannot create PipeWire loop");
-        const auto context = cloudy::open_capture_context(pw_main_loop_get_loop(loop.get()));
+        const auto context = cloudy::open_pipewire_context(pw_main_loop_get_loop(loop.get()));
         if (!context)
             throw std::runtime_error("cannot create capture context");
     }

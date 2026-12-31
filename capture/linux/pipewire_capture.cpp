@@ -1,5 +1,5 @@
 #include "capture/capture.hpp"
-#include "capture/linux/context.hpp"
+#include "platform/pipewire.hpp"
 #include "capture/linux/portal.hpp"
 #include "common/runtime.hpp"
 #include <algorithm>
@@ -17,62 +17,20 @@
 #include <utility>
 namespace cloudy {
 namespace {
-struct PwRuntime {
-    PwRuntime() {
-        pw_init(nullptr, nullptr);
-    }
-    ~PwRuntime() {
-        pw_deinit();
-    }
-};
-struct LoopDelete {
-    void operator()(pw_thread_loop *p) const {
-        pw_thread_loop_destroy(p);
-    }
-};
-struct CoreDelete {
-    void operator()(pw_core *p) const {
-        pw_core_disconnect(p);
-    }
-};
-struct StreamDelete {
-    void operator()(pw_stream *p) const {
-        pw_stream_destroy(p);
-    }
-};
-struct Listener {
-    spa_hook hook{};
-    bool attached = false;
-    ~Listener() {
-        if (attached)
-            spa_hook_remove(&hook);
-    }
-};
-struct LoopLock {
-    pw_thread_loop *loop;
-    explicit LoopLock(pw_thread_loop *p) : loop(p) {
-        pw_thread_loop_lock(loop);
-    }
-    ~LoopLock() {
-        pw_thread_loop_unlock(loop);
-    }
-    LoopLock(const LoopLock &) = delete;
-    LoopLock &operator=(const LoopLock &) = delete;
-};
 // PipeWire runs on its own thread, which returns replaced buffers to the compositor
 // at once and notes when each frame arrives, even while the caller encodes or sends.
 // The loop lock guards everything that the callbacks touch.
 class PipeWireCapture final : public ScreenCapture {
-    PwRuntime runtime_;
+    PipeWireRuntime runtime_;
     // Tests capture a local node instead of asking the user for a screen.
     const char *local_node_ = std::getenv("CLOUDY_TEST_PIPEWIRE_NODE");
     std::optional<PortalSession> portal_;
-    std::unique_ptr<pw_thread_loop, LoopDelete> loop_{
+    std::unique_ptr<pw_thread_loop, PipeWireDelete> loop_{
         pw_thread_loop_new("cloudy-capture", nullptr)};
-    std::unique_ptr<pw_context, ContextDelete> context_;
-    std::unique_ptr<pw_core, CoreDelete> core_;
-    std::unique_ptr<pw_stream, StreamDelete> stream_;
-    Listener listener_;
+    std::unique_ptr<pw_context, PipeWireDelete> context_;
+    std::unique_ptr<pw_core, PipeWireDelete> core_;
+    std::unique_ptr<pw_stream, PipeWireDelete> stream_;
+    PipeWireListener listener_;
     spa_video_info_raw format_{};
     std::array<char, 256> error_{};
     std::optional<CapturedFrame> ready_; // Newest frame, in pending_.
@@ -327,7 +285,7 @@ class PipeWireCapture final : public ScreenCapture {
     PipeWireCapture(unsigned fps, std::span<const std::uint64_t> modifiers) {
         if (!loop_)
             throw std::runtime_error("cannot create PipeWire loop");
-        context_ = open_capture_context(pw_thread_loop_get_loop(loop_.get()));
+        context_ = open_pipewire_context(pw_thread_loop_get_loop(loop_.get()));
         if (!context_)
             throw std::runtime_error("cannot create PipeWire context");
         if (!local_node_)
@@ -391,7 +349,7 @@ class PipeWireCapture final : public ScreenCapture {
         if (!reader_.owns_lock())
             return;
         reader_.unlock(); // First, because removed() may hold the loop lock and wait for this.
-        const LoopLock lock(loop_.get());
+        const PipeWireLock lock(loop_.get());
         if (loan_)
             pw_stream_queue_buffer(stream_.get(), std::exchange(loan_, nullptr));
     }
@@ -403,7 +361,7 @@ class PipeWireCapture final : public ScreenCapture {
         while (true) {
             if (portal_ && portal_->closed())
                 throw std::runtime_error("screen sharing session closed");
-            const LoopLock lock(loop_.get());
+            const PipeWireLock lock(loop_.get());
             if (error_[0])
                 throw std::runtime_error(error_.data());
             if (!ready_) {
@@ -425,7 +383,7 @@ class PipeWireCapture final : public ScreenCapture {
         }
     }
     CaptureStats statistics() const override {
-        const LoopLock lock(loop_.get());
+        const PipeWireLock lock(loop_.get());
         return stats_;
     }
 };
