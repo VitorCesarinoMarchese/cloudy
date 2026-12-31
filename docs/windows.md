@@ -17,12 +17,12 @@ click **More info**, then **Run anyway**. The first time you share, Windows asks
 
 If Microsoft Defender instead says that the file has a virus, do not get around it. Defender once
 blocked a build of the installer as `Trojan:Win32/Wacatac`, with the ending `!ml` for a guess by machine
-learning. It accepted every program inside, and an installer made again from the same files. CI now
-checks each installer with Defender and its online service (`packaging/windows/scan.ps1`), and a
-blocked one is not published. Defender can still change its mind later.
+learning. CI now scans each installer with Defender and its online service (`packaging/windows/scan.ps1`).
+That is not enough: on 2026-12-31 a scan found nothing in an installer that Defender then blocked, as
+`Wacatac.C!ml`, when two people opened it on their PCs. Such a file has to be reported to Microsoft.
 
 CI builds it with [`build.sh`](../packaging/windows/build.sh) for each pull request, as the
-artifact `cloudy-windows`. It is not part of releases yet, because nobody has tried it on a real PC.
+artifact `cloudy-windows`. Releases have it since v0.3.0-beta.1.
 Like [the Linux download](download.md#how-it-works), it carries its own small FFmpeg and is under the GPL.
 
 ## Build
@@ -81,14 +81,16 @@ machine, in both directions (`tests/interop.py`). WSL 2 runs a real Linux kernel
 its own network address. Synthetic bytes and adaptive 1280x720 H.264 pass, each in
 plaintext and encrypted.
 
+On a real PC (Windows 11, GTX 1660 Ti, 1920x1080 monitor), the installed app shared the screen with a Linux
+laptop on 2026-12-31, by hand and without measurements.
+
 Not tested:
 
-- capture of a physical monitor or with a GPU driver, and its speed
-- a real sound card, the real Discord app, and real games
-- the preview window on a real display; CI uses SDL's dummy display
-- streaming between two physical machines, one Windows and one Linux
+- the speed, delay and processor use of capture on a real PC, and changes of resolution
+- the real Discord app and real games
+- watching on a real Windows display
 - `--codec nvidia`; without a driver it stops with an error, as it should
-- desktop editions of Windows, and compilers other than MSYS2's Clang
+- compilers other than MSYS2's Clang
 
 For these reasons milestones 8 through 11 stay unchecked.
 
