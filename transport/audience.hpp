@@ -4,6 +4,7 @@
 #include "transport/adaptive_sender.hpp"
 #include "transport/session.hpp"
 #include <algorithm>
+#include <functional>
 #include <iostream>
 #include <memory>
 #include <optional>
@@ -32,6 +33,7 @@ class Audience {
     std::shared_ptr<SessionSocket> direct_;
     std::unique_ptr<SessionListener> listener_;
     std::vector<std::unique_ptr<Viewer>> viewers_;
+    std::function<std::vector<std::vector<std::byte>>()> sound_;
     std::uint64_t sessions_ = 0, rejected_ = 0, unsent_ = 0, resent_ = 0; // Of those who left.
 
     void add(std::shared_ptr<SessionSocket> socket, Endpoint peer) {
@@ -78,8 +80,17 @@ class Audience {
             announce("joined", peer);
         }
     }
+    // Called often, also between the packets of a picture, because sound cannot wait.
+    void send_sound() {
+        if (!sound_)
+            return;
+        for (const auto &packet : sound_())
+            for (const auto &viewer : allowed())
+                viewer->socket->send(viewer->peer, packet);
+    }
     void poll() {
         admit();
+        send_sound();
         if (parent_allows_)
             obey();
         for (auto &viewer : viewers_)
@@ -122,6 +133,10 @@ class Audience {
         direct_ = std::make_shared<SessionSocket>(local, SessionRole::sender, network);
         direct_->connect(destination);
     }
+    // Sends the sound packets that take returns, along with the video.
+    void add_sound(std::function<std::vector<std::vector<std::byte>>()> take) {
+        sound_ = std::move(take);
+    }
     // Returns once there is someone to send to.
     void start() {
         if (!listener_) {
@@ -136,7 +151,7 @@ class Audience {
     }
     // Serves the connections until then.
     void wait_until(Clock::time_point deadline) {
-        if (!listener_ && viewers_.front()->sender.one_way()) {
+        if (!sound_ && !listener_ && viewers_.front()->sender.one_way()) {
             std::this_thread::sleep_until(deadline);
             return;
         }
@@ -184,6 +199,7 @@ class Audience {
     void send(const Endpoint &, std::span<const std::byte> data) {
         if (listener_)
             listener_->service();
+        send_sound();
         for (const auto &viewer : allowed())
             viewer->socket->send(viewer->peer, data);
     }

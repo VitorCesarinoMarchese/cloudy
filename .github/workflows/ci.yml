@@ -28,16 +28,16 @@ jobs:
           - name: sanitizers
             options: -DCMAKE_BUILD_TYPE=Debug -DCLOUDY_SANITIZE=ON
           - name: transport only
-            options: -DCMAKE_BUILD_TYPE=Release -DCLOUDY_CAPTURE=OFF -DCLOUDY_RENDER=OFF
+            options: -DCMAKE_BUILD_TYPE=Release -DCLOUDY_CAPTURE=OFF -DCLOUDY_RENDER=OFF -DCLOUDY_SOUND=OFF
     steps:
       - name: Install dependencies
         run: |
           apt-get update
           apt-get install -y --no-install-recommends \
             ca-certificates cmake ffmpeg g++ git libavcodec-dev libavutil-dev \
-            libglib2.0-dev libpipewire-0.3-dev libsdl3-dev libsodium-dev libva-dev libdrm-dev \
+            libglib2.0-dev libopus-dev libpipewire-0.3-dev libsdl3-dev libsodium-dev libva-dev libdrm-dev \
             libegl-dev libgles-dev \
-            libswscale-dev ninja-build pipewire-bin pkg-config python3
+            libswscale-dev ninja-build pipewire-bin pkg-config python3 wireplumber
       - uses: actions/checkout@v7
       - name: Build
         run: |

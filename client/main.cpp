@@ -10,6 +10,9 @@
 #include "transport/resend_buffer.hpp"
 #include "transport/session.hpp"
 #include "render/frame_pipe.hpp"
+#ifdef CLOUDY_SOUND
+#include "client/sound_player.hpp"
+#endif
 #ifdef CLOUDY_RENDER
 #include "render/window.hpp"
 #endif
@@ -46,6 +49,7 @@ int main(int argc, char **argv) {
         cloudy::take_stop_on_eof(argc, argv);
         const auto network = cloudy::take_network_options(argc, argv, cloudy::SessionRole::receiver);
         const auto name = take_name(argc, argv);
+        const bool with_sound = cloudy::take_flag(argc, argv, "--sound");
         const std::string_view mode = argc > 1 ? argv[1] : "";
         const bool pipe_mode = mode == "--pipe-h264";
         const bool window_mode = mode == "--view-h264" || mode == "--view-raw";
@@ -63,7 +67,8 @@ int main(int argc, char **argv) {
                          "[FRAME_TIMEOUT_MS] [--codec software|nvidia|vaapi]\n"
                          "       Secure modes also require --key-file PATH --peer IPv4\n"
                          "       With --connect instead of --peer, the address is the host's\n"
-                         "       --name-file PATH tells the host what to call this viewer\n";
+                         "       --name-file PATH tells the host what to call this viewer\n"
+                         "       --sound plays the sound that comes with H.264 video\n";
             return 1;
         }
         using namespace cloudy;
@@ -85,6 +90,20 @@ int main(int argc, char **argv) {
 #else
         if (window_mode)
             throw std::runtime_error("live preview requires a build with CLOUDY_RENDER=ON");
+#endif
+        if (with_sound && !h264_mode)
+            throw std::invalid_argument("--sound needs H.264 video");
+#ifdef CLOUDY_SOUND
+        std::unique_ptr<SoundPlayer> sound;
+        if (with_sound)
+            try {
+                sound = std::make_unique<SoundPlayer>();
+            } catch (const std::exception &error) { // The video is still worth watching.
+                std::cout << "Sound: unavailable, " << error.what() << '\n' << std::flush;
+            }
+#else
+        if (with_sound)
+            throw std::runtime_error("sound was disabled at build time");
 #endif
         SessionSocket socket(network.local(local, SessionRole::receiver), SessionRole::receiver, network);
         if (network.viewer_connects)
@@ -154,6 +173,10 @@ int main(int argc, char **argv) {
                 std::cout << " Sessions: " << socket.generation()
                           << " Security rejected: " << socket.rejected()
                           << " Unsent: " << socket.unsent();
+#ifdef CLOUDY_SOUND
+            if (sound)
+                sound->report(std::cout);
+#endif
             std::cout << " \n" << std::flush;
             report_time = now;
             previous_valid = valid;
@@ -257,11 +280,20 @@ int main(int argc, char **argv) {
                     break;
             }
 #endif
+#ifdef CLOUDY_SOUND
+            if (sound)
+                for (const auto &line : ParentLines::instance().take())
+                    sound->obey(line);
+#endif
             const auto received = socket.receive(wire, static_cast<int>(std::min(timeout_ms, 10U)));
             if (socket.generation() != generation) {
                 if (generation && decoder)
                     decoder = std::make_unique<H264Decoder>(backend);
                 generation = socket.generation();
+#ifdef CLOUDY_SOUND
+                if (sound)
+                    sound->restart();
+#endif
                 reassembly.reset_session();
                 resends.reset();
                 peer.reset();
@@ -275,6 +307,11 @@ int main(int argc, char **argv) {
             if (received.status == ReceiveStatus::packet &&
                 is_feedback(std::span(wire).first(received.size))) {
                 control_packet = true;
+#ifdef CLOUDY_SOUND
+                if (sound && peer && received.peer == *peer)
+                    if (const auto packet = decode_sound(std::span(wire).first(received.size)))
+                        sound->accept(*packet);
+#endif
                 const auto probe = decode_probe(std::span(wire).first(received.size));
                 if (h264_mode && peer && received.peer == *peer && probe &&
                     now - feedback_time >= 100000) {

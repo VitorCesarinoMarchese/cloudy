@@ -6,6 +6,9 @@
 #include "common/runtime.hpp"
 #include "media/raw_frame.hpp"
 #include "media/stream_size.hpp"
+#ifdef CLOUDY_SOUND
+#include "host/shared_sound.hpp"
+#endif
 #include "platform/udp.hpp"
 #include "protocol/packet.hpp"
 #include "transport/audience.hpp"
@@ -15,7 +18,7 @@
 #include <iostream>
 #include <thread>
 #include <vector>
-int capture_main(int argc, char **argv, const cloudy::NetworkOptions &network) {
+int capture_main(int argc, char **argv, bool with_sound, const cloudy::NetworkOptions &network) {
     using namespace cloudy;
     const bool h264 = argc > 1 && std::string_view(argv[1]) == "--h264";
     const auto options = h264 ? encoder_options(argc, argv, video_limit) : EncoderOptions{};
@@ -23,7 +26,7 @@ int capture_main(int argc, char **argv, const cloudy::NetworkOptions &network) {
     if (argc < 6 || (!h264 && argc != 6)) {
         std::cerr << "Usage: cloudy-host --capture|--h264 IPv4 PORT SECONDS FPS "
                      "[--size WxH] [--intra] [--codec software|nvidia|vaapi] [--adaptive KBPS] "
-                     "[--key-file PATH] [--bind IPv4 | --listen]\n";
+                     "[--sound] [--key-file PATH] [--bind IPv4 | --listen]\n";
         return 1;
     }
     const auto destination =
@@ -42,6 +45,19 @@ int capture_main(int argc, char **argv, const cloudy::NetworkOptions &network) {
     std::cout << "Select a screen in the desktop portal.\n" << std::flush;
     auto capture = open_screen_capture(fps, modifiers);
     audience.start(); // Viewers may come much later than the choice of a screen.
+#ifdef CLOUDY_SOUND
+    std::unique_ptr<SharedSound> sound;
+    if (with_sound)
+        try {
+            sound = std::make_unique<SharedSound>(open_sound_capture);
+            audience.add_sound([&] { return sound->take(); });
+            std::cout << "Sound: on\n" << std::flush;
+        } catch (const std::exception &error) { // The video is still worth sharing.
+            std::cout << "Sound: unavailable, " << error.what() << '\n' << std::flush;
+        }
+#endif
+    // Sound cannot wait as long for a picture as keyframe requests can.
+    const std::chrono::milliseconds patience(with_sound ? 5 : 20);
     const auto started = Clock::now(), until = started + std::chrono::seconds(seconds);
     const auto period = std::chrono::nanoseconds(1000000000 / fps);
     FrameClock clock(period, started);
@@ -84,7 +100,7 @@ int capture_main(int argc, char **argv, const cloudy::NetworkOptions &network) {
         if (Clock::now() >= until)
             break;
         // A still screen produces no frames. Wake often enough to answer keyframe requests.
-        const auto captured = capture->next(std::chrono::milliseconds(frames ? 20 : 100));
+        const auto captured = capture->next(frames || with_sound ? patience : std::chrono::milliseconds(100));
         frame_started = Clock::now();
         if (captured) {
             // How old the picture already is. Ignore stamps from an unrelated clock.

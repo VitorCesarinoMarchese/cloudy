@@ -1,9 +1,8 @@
 #pragma once
-#include <algorithm>
+#include "common/flag.hpp"
 #include <cstdlib>
 #include <mutex>
 #include <string>
-#include <string_view>
 #include <thread>
 #include <utility>
 #include <vector>
@@ -44,13 +43,8 @@ class ParentLines {
 // With --stop-on-eof, the program ends when its standard input closes. A parent that keeps
 // that pipe open then takes the stream down with it, even if the parent crashes.
 inline void take_stop_on_eof(int &argc, char **argv) {
-    const auto end = argv + argc;
-    const auto found =
-        std::find_if(argv, end, [](std::string_view option) { return option == "--stop-on-eof"; });
-    if (found == end)
+    if (!take_flag(argc, argv, "--stop-on-eof"))
         return;
-    std::move(found + 1, end + 1, found); // Includes the final null pointer.
-    --argc;
     // Not through stdio: a blocked read would hold its lock, and a normal exit waits for that.
     std::thread([] {
         char byte;

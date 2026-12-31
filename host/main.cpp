@@ -17,17 +17,22 @@ int main(int argc, char **argv) {
     try {
         cloudy::take_stop_on_eof(argc, argv);
         const auto network = cloudy::take_network_options(argc, argv, cloudy::SessionRole::sender);
+        const bool with_sound = cloudy::take_flag(argc, argv, "--sound");
+#ifndef CLOUDY_SOUND
+        if (with_sound)
+            throw std::runtime_error("sound was disabled at build time");
+#endif
         if (argc > 1 && std::string_view(argv[1]) == "--h264-synthetic")
-            return h264_synthetic_main(argc, argv, network);
+            return h264_synthetic_main(argc, argv, with_sound, network);
         if (argc > 1 &&
             (std::string_view(argv[1]) == "--capture" || std::string_view(argv[1]) == "--h264")) {
 #ifdef CLOUDY_CAPTURE
-            return capture_main(argc, argv, network);
+            return capture_main(argc, argv, with_sound, network);
 #else
             throw std::runtime_error("PipeWire capture was disabled at build time");
 #endif
         }
-        if (argc != 6) {
+        if (argc != 6 || with_sound) {
             std::cerr << "Usage: cloudy-host IPv4 PORT FRAMES BYTES FPS [--key-file PATH] [--bind IPv4 | --listen]\n";
             return 1;
         }
