@@ -108,9 +108,11 @@ jobs:
           msystem: CLANG64
           update: true
           pacboy: >-
-            clang:p cmake:p compiler-rt:p ffmpeg:p libsodium:p ninja:p
+            clang:p cmake:p compiler-rt:p ffmpeg:p libsodium:p ninja:p opus:p
             pkgconf:p python:p sdl3:p
       - uses: actions/checkout@v7
+      - name: Add a virtual sound card # The runner has none.
+        uses: LABSN/sound-ci-helpers@19599c3a177e6420c061a473b5aa63d1bc73c925 # v1.0.6
       - name: Build
         run: |
           cmake -S . -B build -G Ninja ${{ matrix.options }}
@@ -130,7 +132,7 @@ jobs:
           msystem: CLANG64
           update: true
           pacboy: >-
-            clang:p cmake:p compiler-rt:p ffmpeg:p libsodium:p ninja:p
+            clang:p cmake:p compiler-rt:p ffmpeg:p libsodium:p ninja:p opus:p
             pkgconf:p python:p sdl3:p
       - uses: actions/checkout@v7
       - name: Install Linux in WSL 2
@@ -153,7 +155,8 @@ jobs:
           $PSNativeCommandUseErrorActionPreference = $true
           wsl -d Ubuntu-24.04 -u root -- cmake -S . -B /root/build -G Ninja `
             -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=g++-14 `
-            -DCLOUDY_CAPTURE=OFF -DCLOUDY_RENDER=OFF -DCLOUDY_VAAPI=OFF -DCLOUDY_NVIDIA_IMPORT=OFF
+            -DCLOUDY_CAPTURE=OFF -DCLOUDY_RENDER=OFF -DCLOUDY_VAAPI=OFF -DCLOUDY_NVIDIA_IMPORT=OFF `
+            -DCLOUDY_SOUND=OFF
           wsl -d Ubuntu-24.04 -u root -- cmake --build /root/build --target cloudy-host cloudy-client
       - name: Build for Windows
         shell: msys2 {0}

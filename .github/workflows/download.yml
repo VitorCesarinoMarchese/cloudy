@@ -48,11 +48,17 @@ jobs:
         with:
           msystem: CLANG64
           update: true
-          install: diffutils make
+          install: diffutils make patch
           pacboy: >-
             clang:p cmake:p compiler-rt:p libsodium:p mesa:p nasm:p ninja:p nsis:p
-            pkgconf:p python:p x264:p
+            opus:p pkgconf:p python:p x264:p
       - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: link/go.mod
+          cache-dependency-path: link/go.sum
+      - name: Add a virtual sound card # The runner has none.
+        uses: LABSN/sound-ci-helpers@19599c3a177e6420c061a473b5aa63d1bc73c925 # v1.0.6
       - name: Build the app
         shell: pwsh
         env:
@@ -60,10 +66,11 @@ jobs:
         run: |
           rustup update stable --no-self-update
           cargo build --release --locked --manifest-path app/Cargo.toml
-          (Get-Command cargo).Source | Split-Path >> cargo.txt
+          (Get-Command cargo).Source | Split-Path > cargo.txt
+          (Get-Command go).Source | Split-Path > go.txt
       - name: Build the installer
         run: |
-          PATH="$PATH:$(cygpath -u "$(tr -d '\r' < cargo.txt)")"
+          PATH="$PATH:$(cygpath -u "$(tr -d '\r' < cargo.txt)"):$(cygpath -u "$(tr -d '\r' < go.txt)")"
           packaging/windows/build.sh package app/target/release/cloudy.exe
       - name: Test the programs
         run: ctest --test-dir package/cloudy --output-on-failure
@@ -79,8 +86,7 @@ jobs:
           installed="$(cygpath -u "$LOCALAPPDATA")/Programs/Cloudy"
           # The runner has no graphics driver. Mesa draws with the CPU instead.
           cp "$MINGW_PREFIX/bin/opengl32.dll" "$installed/"
-          mkdir tools && clang tests/fake_tailscale.c -static -o tools/tailscale.exe
-          python tests/windows_app.py "$installed" tools app-test
+          python tests/windows_app.py "$installed" app-test
           rm "$installed/opengl32.dll"
       - name: Uninstall
         shell: pwsh
