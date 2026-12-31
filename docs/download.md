@@ -36,9 +36,9 @@ creates a draft release, which stays private until someone publishes it.
 
 - **Debian 12** is old on purpose. A program needs at least the glibc it was built with.
 - **FFmpeg** is built with only Cloudy's three H.264 encoders and its decoder, and is part of the programs,
-  like x264 and libsodium. No other FFmpeg on the PC is used or needed.
+  like x264, libsodium and Opus. No other FFmpeg on the PC is used or needed.
 - **Graphics and desktop libraries** (EGL, OpenGL ES, libdrm, libva, PipeWire, GLib) come from the PC,
-  because they have to match its drivers and services. If the PC has no libva, the file's own
+  because they have to match its drivers and services. If the PC has no libva or PipeWire, the file's own
   copy is used so that Cloudy still starts.
 - **Downloads are pinned.** The script checks the SHA-256 of FFmpeg, NVIDIA's headers and the
   AppImage tools. FFmpeg's was taken from a file whose signature was verified.

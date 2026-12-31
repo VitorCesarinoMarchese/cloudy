@@ -40,7 +40,12 @@ you can read. About three
 seconds after someone leaves, the list says so.
 
 Everyone gets the same video, so one slow connection lowers the quality for all. Each viewer
-also needs their own share of the sharer's upload, up to 8 Mbps. There is no sound.
+also needs their own share of the sharer's upload, up to 8 Mbps.
+
+**Sound:** friends hear the games, music and browser on your PC, but not Discord and other call apps,
+or they would hear themselves. **Share sound too**, on the first page, turns it off. While you watch,
+move the mouse over the video for the volume and **Mute**, or press M. Discord in a browser can't be told
+apart from the rest of that browser, so use its app. See [Sound](sound.md).
 
 ## Two ways to connect
 
