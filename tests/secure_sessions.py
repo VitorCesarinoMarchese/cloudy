@@ -64,7 +64,7 @@ class Run:
         process, path = self.start(arguments)
         deadline = time.monotonic() + 5
         while True:
-            text = path.read_text()
+            text = path.read_text(encoding='utf-8')
             ready = re.search(r'^Listening: (\d+)$', text, re.MULTILINE)
             if ready:
                 return process, path, ('127.0.0.1', int(ready[1]))
@@ -78,8 +78,8 @@ class Run:
                            '--key-file', str(key or self.key)])
 
     def finish(self, process, path, timeout=15):
-        require(process.wait(timeout=timeout) == 0, path.read_text())
-        text = path.read_text()
+        require(process.wait(timeout=timeout) == 0, path.read_text(encoding='utf-8'))
+        text = path.read_text(encoding='utf-8')
         clean_diagnostics(text)
         return text
 
@@ -257,11 +257,11 @@ def reject_keys(run):
     host, host_log = run.host(receiver, 1, key=other)
     foreign_client, foreign_log, foreign_receiver = run.client(6, peer='127.0.0.2')
     foreign_host, foreign_host_log = run.host(foreign_receiver, 1)
-    require(host.wait(timeout=7) != 0 and 'handshake timed out' in host_log.read_text(), host_log.read_text())
-    require(foreign_host.wait(timeout=7) != 0 and 'handshake timed out' in foreign_host_log.read_text(),
-            foreign_host_log.read_text())
-    clean_diagnostics(host_log.read_text())
-    clean_diagnostics(foreign_host_log.read_text())
+    require(host.wait(timeout=7) != 0 and 'handshake timed out' in host_log.read_text(encoding='utf-8'), host_log.read_text(encoding='utf-8'))
+    require(foreign_host.wait(timeout=7) != 0 and 'handshake timed out' in foreign_host_log.read_text(encoding='utf-8'),
+            foreign_host_log.read_text(encoding='utf-8'))
+    clean_diagnostics(host_log.read_text(encoding='utf-8'))
+    clean_diagnostics(foreign_host_log.read_text(encoding='utf-8'))
     text = run.finish(client, client_log)
     require(count(text, 'Validated') == 0 and count(text, 'Sessions') == 0 and
             count(text, 'Security rejected') > 0, text)
@@ -368,7 +368,7 @@ def parent_decides(run):
     port, secured = str(unused_port()), ['--key-file', str(run.key)]
     host = subprocess.Popen([str(run.build / 'cloudy-host'), '--h264-synthetic', '127.0.0.1', port, '240',
                              '30', '--adaptive', '2000', '--listen', '--ask-parent', '--stop-on-eof', *secured],
-                            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+                            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding='utf-8')
 
     def viewer():
         image = run.directory / f'asked-{run.serial}.ppm'
@@ -386,20 +386,20 @@ def parent_decides(run):
     try:
         first, first_log = viewer()
         time.sleep(1.5)
-        require(count(first_log.read_text(), 'Validated') == 0, 'video before the parent allowed it')
+        require(count(first_log.read_text(encoding='utf-8'), 'Validated') == 0, 'video before the parent allowed it')
         tell('allow', first)
         time.sleep(1.5)
         second, second_log = viewer()
         time.sleep(1.5)
-        require(count(first_log.read_text(), 'Validated') >= 30, first_log.read_text())
-        require(count(second_log.read_text(), 'Validated') == 0, 'video for a viewer who was not allowed')
+        require(count(first_log.read_text(encoding='utf-8'), 'Validated') >= 30, first_log.read_text(encoding='utf-8'))
+        require(count(second_log.read_text(encoding='utf-8'), 'Validated') == 0, 'video for a viewer who was not allowed')
         tell('allow', second)
         tell('block', first)
         time.sleep(1.5)
-        before = count(first_log.read_text(), 'Validated')
+        before = count(first_log.read_text(encoding='utf-8'), 'Validated')
         time.sleep(1.5)
-        require(count(first_log.read_text(), 'Validated') == before, 'video after the parent blocked it')
-        text = second_log.read_text()
+        require(count(first_log.read_text(encoding='utf-8'), 'Validated') == before, 'video after the parent blocked it')
+        text = second_log.read_text(encoding='utf-8')
         require(count(text, 'Validated') >= 30 and count(text, 'Corrupt') == 0, text)
     finally:
         host.kill()
@@ -428,7 +428,7 @@ def viewer_connects(run):
     uninvited, uninvited_log = viewer(2, key=other)
     text = run.finish(uninvited, uninvited_log)
     require(count(text, 'Sessions') == 0 and count(text, 'Packets') == 0, text)
-    require(first_host.poll() is None and 'Encoder' not in first_log.read_text(),
+    require(first_host.poll() is None and 'Encoder' not in first_log.read_text(encoding='utf-8'),
             'the host started without an invited viewer')
     # Each viewer has its own port, so the host must follow the second one there.
     leaver, leaver_log = viewer(2)
@@ -439,8 +439,8 @@ def viewer_connects(run):
     require(count(text, 'Sessions') == 2 and count(text, 'Security rejected') >= 1, text)
     require(len(viewers(text, 'joined')) == 2, f'the host did not name each viewer: {text}')
     require(re.search(r'Feedback: \d', text), f'feedback did not reach the host: {text}')
-    before = count(stayer_log.read_text(), 'Validated')
-    require(before >= 20, stayer_log.read_text())
+    before = count(stayer_log.read_text(encoding='utf-8'), 'Validated')
+    require(before >= 20, stayer_log.read_text(encoding='utf-8'))
     second_host, second_log = host(60)
     run.finish(second_host, second_log)
     text = run.finish(stayer, stayer_log, timeout=20)

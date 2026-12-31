@@ -2,7 +2,6 @@
 // Only the games may be recorded. With --tone it is one of those copies.
 #include "capture/sound.hpp"
 #include "render/sound_output.hpp"
-#include <windows.h>
 #include <algorithm>
 #include <cmath>
 #include <complex>
@@ -12,6 +11,7 @@
 #include <numbers>
 #include <string>
 #include <thread>
+#include <windows.h>
 #define CHECK(x)                                                                                   \
     do {                                                                                           \
         if (!(x))                                                                                  \
@@ -54,8 +54,9 @@ double strength(std::span<const float> samples, double frequency) {
     std::complex<double> sum;
     const auto count = samples.size() / 2;
     for (std::size_t i = 0; i < count; ++i)
-        sum += std::polar(static_cast<double>(samples[i * 2]),
-                          2 * std::numbers::pi * frequency * static_cast<double>(i) / sound_rate);
+        sum +=
+            static_cast<double>(samples[i * 2]) *
+            std::polar(1.0, 2 * std::numbers::pi * frequency * static_cast<double>(i) / sound_rate);
     return 2 * std::abs(sum) / static_cast<double>(count);
 }
 } // namespace
@@ -73,7 +74,8 @@ int main(int argc, char **argv) {
         }
         std::wstring own(32768, L'\0');
         own.resize(GetModuleFileNameW(nullptr, own.data(), static_cast<DWORD>(own.size())));
-        const auto folder = std::filesystem::path(own).parent_path() / "windows-sound-test-programs";
+        const auto folder =
+            std::filesystem::path(own).parent_path() / "windows-sound-test-programs";
         std::filesystem::create_directories(folder);
         const auto copy = [&](const char *name) {
             std::filesystem::copy_file(own, folder / name,
