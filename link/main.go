@@ -157,14 +157,16 @@ func saveJSON(path string, value any) error {
 }
 
 // save replaces a file that only this user can read. A full disk or a crash in the middle must
-// not cost the old contents. On Windows, the settings folder itself is private to the user.
+// not cost the old contents.
 func save(path string, contents []byte) error {
-	file, err := os.CreateTemp(filepath.Dir(path), ".link-*") // Created with mode 0600.
+	file, err := os.CreateTemp(filepath.Dir(path), ".link-*")
 	if err != nil {
 		return err
 	}
 	defer os.Remove(file.Name())
-	_, err = file.Write(contents)
+	if err = makePrivate(file.Name()); err == nil {
+		_, err = file.Write(contents)
+	}
 	if closed := file.Close(); err == nil {
 		err = closed
 	}
