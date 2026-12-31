@@ -13,7 +13,6 @@ import subprocess
 import sys
 import time
 import wave
-import winsound
 from ctypes import wintypes
 
 folder, output = (pathlib.Path(path).resolve() for path in sys.argv[1:3])
@@ -109,8 +108,12 @@ try:
         file.setparams((1, 2, 48000, 0, 'NONE', ''))
         file.writeframes(array.array('h', (int(6000 * math.sin(2 * math.pi * 440 * i / 48000))
                                            for i in range(48000))).tobytes())
-    winsound.PlaySound(str(output / 'tone.wav'),
-                       winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_LOOP)
+    # From a program of its own: Cloudy leaves out the sound of the programs that started it.
+    player = ('import sys, time, winsound;'
+              'winsound.PlaySound(sys.argv[1],'
+              ' winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_LOOP);'
+              'time.sleep(300)')
+    processes['tone'] = subprocess.Popen([sys.executable, '-c', player, str(output / 'tone.wav')])
     click(share, 230, 378)  # Share my screen
     wait('share', 'Online.', 60)
     time.sleep(1)
@@ -149,11 +152,10 @@ try:
     assert not running(), running()
 except BaseException:
     shot('failure')
-    for name in processes:
+    for name in ('share', 'watch'):
         print(f'---- {name}\n{log(name)[-3000:]}')
     raise
 finally:
-    winsound.PlaySound(None, 0)
     for process in processes.values():
         if process.poll() is None:
             process.kill()
