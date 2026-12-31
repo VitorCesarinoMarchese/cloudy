@@ -22,6 +22,17 @@ int main() {
     CHECK(receiver.receive(in, 100).status == ReceiveStatus::truncated);
     sender.send(receiver.local_endpoint(), {});
     CHECK(receiver.receive(in, 100).size == 0);
+    {
+        // A send to a closed port must not disturb traffic from other peers.
+        const auto closed = [] {
+            const UdpSocket temporary(Endpoint::parse("127.0.0.1", 0));
+            return temporary.local_endpoint();
+        }();
+        receiver.send(closed, std::span(out).first(1));
+        CHECK(receiver.receive(in, 20).status == ReceiveStatus::timeout);
+        sender.send(receiver.local_endpoint(), std::span(out).first(3));
+        CHECK(receiver.receive(in, 100).size == 3);
+    }
     bool rejected = false;
     try {
         (void)Endpoint::parse("invalid", 1);

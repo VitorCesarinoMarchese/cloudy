@@ -10,7 +10,7 @@ int main(int argc, char **argv) {
             return 1;
         }
         const auto seconds = cloudy::number(argv[1], 1, 3600);
-        std::cout << "Select a screen in the desktop portal.\n" << std::flush;
+        std::cout << cloudy::capture_prompt() << '\n' << std::flush;
         auto capture = cloudy::open_screen_capture(30);
         std::vector<std::byte> pixels(cloudy::preview_capacity);
         const auto start = cloudy::now_us();

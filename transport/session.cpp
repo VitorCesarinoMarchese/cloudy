@@ -1,21 +1,17 @@
 #include "transport/session.hpp"
 #include "common/runtime.hpp"
+#include "platform/private_file.hpp"
 #include "protocol/feedback.hpp"
 #include "protocol/packet.hpp"
 #include <sodium.h>
 #include <algorithm>
 #include <array>
 #include <bitset>
-#include <cerrno>
 #include <cstring>
 #include <deque>
-#include <fcntl.h>
 #include <limits>
 #include <stdexcept>
-#include <sys/stat.h>
-#include <system_error>
 #include <thread>
-#include <unistd.h>
 #include <utility>
 #include <vector>
 namespace cloudy {
@@ -41,34 +37,9 @@ void initialize() {
     if (result < 0)
         throw std::runtime_error("libsodium initialization failed");
 }
-[[noreturn]] void system_failure(const char *operation) {
-    throw std::system_error(errno, std::generic_category(), operation);
-}
-struct File {
-    int fd;
-    ~File() { if (fd >= 0) close(fd); }
-};
 void load_key(const std::string &path, Key &key) {
-    File file{open(path.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK)};
-    if (file.fd < 0)
-        system_failure("open session key");
-    struct stat info{};
-    if (fstat(file.fd, &info) < 0)
-        system_failure("stat session key");
-    if (!S_ISREG(info.st_mode) || info.st_uid != geteuid() || (info.st_mode & 077) ||
-        info.st_size != static_cast<off_t>(key.bytes.size()))
+    if (!read_private_file(path, std::as_writable_bytes(std::span(key.bytes))))
         throw std::invalid_argument("session key must be a private, owned, 32-byte regular file");
-    std::size_t offset = 0;
-    while (offset < key.bytes.size()) {
-        const auto count = read(file.fd, key.bytes.data() + offset, key.bytes.size() - offset);
-        if (count < 0 && errno == EINTR)
-            continue;
-        if (count < 0)
-            system_failure("read session key");
-        if (!count)
-            throw std::runtime_error("short session key");
-        offset += static_cast<std::size_t>(count);
-    }
 }
 Nonce random_nonce() {
     Nonce result{};
@@ -231,20 +202,7 @@ void generate_session_key(const std::string &path) {
     initialize();
     Key key;
     randombytes_buf(key.bytes.data(), key.bytes.size());
-    File file{open(path.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0600)};
-    if (file.fd < 0)
-        system_failure("create session key");
-    std::size_t offset = 0;
-    while (offset < key.bytes.size()) {
-        const auto count = write(file.fd, key.bytes.data() + offset, key.bytes.size() - offset);
-        if (count < 0 && errno == EINTR)
-            continue;
-        if (count < 0)
-            system_failure("write session key");
-        if (!count)
-            throw std::runtime_error("short session key write");
-        offset += static_cast<std::size_t>(count);
-    }
+    create_private_file(path, std::as_bytes(std::span(key.bytes)));
 }
 
 struct SessionSocket::State {

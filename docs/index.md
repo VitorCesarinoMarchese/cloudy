@@ -18,7 +18,7 @@ optional encrypted sessions with process restart and network recovery.
 
 Checked milestones have implementation and acceptance evidence for their
 documented Linux workloads. NVIDIA codecs carry a documented driver leak, and Windows
-work is deferred.
+work has passed only in CI.
 
 - [x] 1. Synthetic frame transport over UDP. [[measurements|Transfer measurements]]
 - [x] 2. Packet loss and stale-frame handling. [[milestone-two|Loss and recovery]]
@@ -27,10 +27,10 @@ work is deferred.
 - [x] 5. NVENC and NVDEC acceleration, with a known NVIDIA driver leak. [[nvidia-leak-investigation|Leak investigation]]
 - [x] 6. Low-latency Linux rendering. [[rendering|Rendering guide]]
 - [x] 7. Network telemetry and adaptive bitrate. [[adaptive|Adaptive streaming]]
-- [ ] 8. Windows capture abstraction. Unimplemented and deferred.
+- [ ] 8. Windows capture abstraction. Works on a virtual desktop in CI, not yet on a real monitor. [[windows|Windows guide]]
 - [ ] 9. Windows hardware encoding and decoding. Unimplemented and deferred.
-- [ ] 10. Windows rendering and Winsock transport. Unimplemented and deferred.
-- [ ] 11. Linux and Windows interoperability. Unimplemented and deferred.
+- [ ] 10. Windows rendering and Winsock transport. Works in CI, not yet on a real display. [[windows|Windows guide]]
+- [ ] 11. Linux and Windows interoperability. Works in CI between Windows and WSL 2, not yet between two machines. [[windows|Windows guide]]
 - [x] 12. Tailscale session security and network recovery. [[sessions|Authenticated sessions]]
 
 Milestone 12 keeps Tailscale. Custom NAT traversal and a separate relay are
@@ -85,7 +85,8 @@ were left unchanged. See [[nvidia|NVIDIA implementation]],
 [[nvidia-leak-investigation|Isolated reproductions]], and
 [[nvidia-bug-report|Unsubmitted NVIDIA report draft]].
 
-Windows milestones 8 through 11 require implementation and Windows acceptance.
+Milestone 9 is not implemented. Milestones 8, 10, and 11 pass in CI and still need
+acceptance on a Windows PC with a monitor and GPU.
 Linux results do not establish Windows compatibility.
 
 The shared-key session protocol has no forward secrecy or independent security

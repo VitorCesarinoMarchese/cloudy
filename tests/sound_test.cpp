@@ -1,5 +1,6 @@
-#include "capture/voice_apps.hpp"
+#include "capture/shared_apps.hpp"
 #include "media/sound_buffer.hpp"
+#include "media/sound_mixer.hpp"
 #include "protocol/packet.hpp"
 #include "protocol/sound.hpp"
 #include <iostream>
@@ -147,10 +148,58 @@ void volume() {
 }
 void voice_apps() {
     for (const auto *name : {"Discord", "DiscordCanary", "com.discordapp.Discord",
-                             "WEBRTC VoiceEngine", "vesktop.bin", "mumble"})
+                             "WEBRTC VoiceEngine", "vesktop.bin", "mumble", "ms-teams.exe", "whatsapp.root.exe"})
         CHECK(is_voice_app(name));
     for (const auto *name : {"", "Firefox", "Cuphead.exe", "spotify", "Counter-Strike 2"})
         CHECK(!is_voice_app(name));
+}
+void chosen_apps() {
+    using Ids = std::vector<std::uint32_t>;
+    const auto choose = [](std::vector<RunningProgram> running, Ids playing) {
+        return shared_apps(running, playing);
+    };
+    const std::vector<RunningProgram> desktop{
+        {10, 1, "explorer.exe"}, {20, 10, "discord.exe"}, {21, 20, "discord.exe"},
+        {30, 10, "steam.exe"},   {31, 30, "game.exe"},    {40, 10, "cloudy.exe"},
+        {41, 40, "cloudy-client.exe"}};
+    CHECK(choose(desktop, {10, 20, 21, 31, 41}) == Ids{31});
+    CHECK(choose(desktop, {30, 31}) == Ids{30}); // Not twice.
+    CHECK(choose(desktop, {31, 99}) == Ids{31}); // One ended meanwhile.
+    CHECK(choose(desktop, {}).empty());
+    // A call in a part of another program, and a program that started a call.
+    CHECK(choose({{1, 0, "whatsapp.root.exe"}, {2, 1, "msedgewebview2.exe"}}, {2}).empty());
+    CHECK(choose({{1, 0, "launcher.exe"}, {2, 1, "discord.exe"}}, {1}).empty());
+    CHECK(choose({{1, 0, "launcher.exe"}, {2, 1, "discord.exe"}, {3, 1, "game.exe"}}, {1, 3}) == Ids{3});
+    CHECK((choose({{1, 2, "a.exe"}, {2, 1, "b.exe"}, {3, 3, "c.exe"}}, {3}) == Ids{3}));
+}
+void mixer() {
+    SoundMixer mixer;
+    std::vector<std::vector<float>> blocks;
+    const auto mix = [&](std::uint64_t now) {
+        mixer.mix(now, [&](std::span<const float, sound_block> block) {
+            blocks.emplace_back(block.begin(), block.end());
+        });
+    };
+    const std::vector<float> quarter(sound_block, 0.25F), loud(sound_block, 0.9F);
+    mixer.add(1, quarter, 1000);
+    mixer.add(2, std::span(quarter).first(sound_block / 2), 1000);
+    mix(2000);
+    CHECK(blocks.empty()); // The second one is still on its way.
+    mixer.add(2, std::span(quarter).first(sound_block / 2), 6000);
+    mix(6000);
+    CHECK(blocks.size() == 1 && std::ranges::all_of(blocks[0], [](float x) { return x == 0.5F; }));
+    mixer.add(1, quarter, 50000); // The second one paused.
+    mix(50000);
+    CHECK(blocks.size() == 2 && blocks[1][0] == 0.25F);
+    mixer.add(1, loud, 60000);
+    mixer.add(2, loud, 60000);
+    mix(60000);
+    CHECK(blocks.size() == 3 && blocks[2][0] == 1.0F);
+    mixer.remove(2);
+    for (int i = 0; i < 11; ++i) // Too much waits, so skip ahead.
+        mixer.add(1, quarter, 70000);
+    mix(70000);
+    CHECK(blocks.size() == 4);
 }
 } // namespace
 int main() {
@@ -160,5 +209,7 @@ int main() {
     trouble();
     volume();
     voice_apps();
+    chosen_apps();
+    mixer();
     std::cout << "sound checks passed\n";
 }

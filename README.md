@@ -11,7 +11,9 @@ account and never through a relay.
 **[Download for Linux](https://github.com/VitorCesarinoMarchese/cloudy/releases/latest)** ·
 **[How to use it](docs/tutorial.md)**
 
-There is no Windows download yet.
+**Windows is in beta.** It is on the [releases page](https://github.com/VitorCesarinoMarchese/cloudy/releases)
+as a pre-release. Microsoft Defender may block it, because it is new and unsigned. If it says the file has a
+virus, [don't get around it](docs/windows.md#installer).
 
 ## Quick start
 
@@ -78,9 +80,8 @@ The streaming programs are written in C++23, the app in Rust with
 
 A milestone is ticked only after it was tested on real hardware.
 
-- **Windows (8 to 11)** is being built in
-  [open pull requests](https://github.com/VitorCesarinoMarchese/cloudy/pulls). It has not been
-  tested on a real Windows PC yet.
+- **Windows (8 to 11)** is in beta. A Windows 11 PC has shared its screen with a Linux laptop, but most of the
+  [checklist](docs/windows.md#checklist-for-a-real-pc) is still open.
 - **NVIDIA (5)** works, but NVIDIA's driver leaks a few hundred bytes when an encoder opens.
   Small programs without Cloudy's code leak the same amounts, so the milestone was closed with
   the leak documented.

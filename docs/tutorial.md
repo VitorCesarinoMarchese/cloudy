@@ -14,7 +14,7 @@ One person **shares** and the other **watches**. In the pictures, Alex shares an
 
 ## Before you start
 
-You both need a Linux PC and Cloudy. There is no Windows version to download yet.
+You both need a Linux PC and Cloudy. For Windows, there is [a beta](windows.md#installer).
 
 1. Download **Cloudy-x86_64.AppImage** from the
    [latest release](https://github.com/VitorCesarinoMarchese/cloudy/releases/latest).

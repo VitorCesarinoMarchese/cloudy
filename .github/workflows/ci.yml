@@ -86,3 +86,85 @@ jobs:
       - run: test -z "$(gofmt -l link)"
       - run: link/build.sh build-link test
       - run: link/build.sh build-link
+
+  windows:
+    name: Windows ${{ matrix.name }}
+    runs-on: windows-2025
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Release
+            options: -DCMAKE_BUILD_TYPE=Release
+          - name: sanitizers # ASan and UBSan; LeakSanitizer does not support Windows.
+            options: -DCMAKE_BUILD_TYPE=Debug -DCLOUDY_SANITIZE=ON
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: CLANG64
+          update: true
+          pacboy: >-
+            clang:p cmake:p compiler-rt:p ffmpeg:p libsodium:p ninja:p opus:p
+            pkgconf:p python:p sdl3:p
+      - uses: actions/checkout@v7
+      - name: Add a virtual sound card # The runner has none.
+        uses: LABSN/sound-ci-helpers@19599c3a177e6420c061a473b5aa63d1bc73c925 # v1.0.6
+      - name: Build
+        run: |
+          cmake -S . -B build -G Ninja ${{ matrix.options }}
+          cmake --build build
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
+
+  interoperability:
+    name: Windows and Linux
+    runs-on: windows-2025
+    timeout-minutes: 30
+    env:
+      WSL_UTF8: 1
+    steps:
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: CLANG64
+          update: true
+          pacboy: >-
+            clang:p cmake:p compiler-rt:p ffmpeg:p libsodium:p ninja:p opus:p
+            pkgconf:p python:p sdl3:p
+      - uses: actions/checkout@v7
+      - name: Install Linux in WSL 2
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          wsl --set-default-version 2
+          wsl --install -d Ubuntu-24.04 --no-launch
+          wsl -d Ubuntu-24.04 -u root -- apt-get update
+          wsl -d Ubuntu-24.04 -u root -- env DEBIAN_FRONTEND=noninteractive `
+            apt-get install -y --no-install-recommends cmake g++-14 iproute2 `
+            libavcodec-dev libavutil-dev libsodium-dev libswscale-dev ninja-build pkg-config
+          wsl --list --verbose
+          # Only the virtual network between the two systems is opened.
+          New-NetFirewallRule -DisplayName cloudy-interop -Direction Inbound -Protocol UDP `
+            -InterfaceAlias 'vEthernet (WSL*' -Action Allow
+      - name: Build for Linux
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          wsl -d Ubuntu-24.04 -u root -- cmake -S . -B /root/build -G Ninja `
+            -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=g++-14 `
+            -DCLOUDY_CAPTURE=OFF -DCLOUDY_RENDER=OFF -DCLOUDY_VAAPI=OFF -DCLOUDY_NVIDIA_IMPORT=OFF `
+            -DCLOUDY_SOUND=OFF
+          wsl -d Ubuntu-24.04 -u root -- cmake --build /root/build --target cloudy-host cloudy-client
+      - name: Build for Windows
+        shell: msys2 {0}
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --target cloudy-host cloudy-client cloudy-keygen
+      - name: Stream both ways
+        shell: msys2 {0}
+        env:
+          MSYS2_ARG_CONV_EXCL: /root # Keep MSYS2 from rewriting the Linux path.
+        run: python tests/interop.py build /root/build --distribution Ubuntu-24.04

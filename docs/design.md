@@ -25,5 +25,6 @@ pacing; see [the pacing measurements](bandwidth.md). The optional
 [session layer](sessions.md) wraps application datagrams in authenticated
 encryption, increasing the maximum UDP payload to 1,248 bytes. It adds bounded
 replay state and negotiates fresh sessions after process or network failures.
-Windows backends remain unimplemented. See
+[Windows](windows.md) has transport and key-file
+backends, but no capture. See
 [current acceptance and blockers](session-verification.md).

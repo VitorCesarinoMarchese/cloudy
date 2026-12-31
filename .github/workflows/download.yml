@@ -1,4 +1,4 @@
-name: Linux download
+name: Downloads
 
 on:
   push:
@@ -36,20 +36,95 @@ jobs:
           path: package/output
           if-no-files-found: error
 
+  windows:
+    name: Windows download
+    runs-on: windows-2025
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: CLANG64
+          update: true
+          install: diffutils make patch
+          pacboy: >-
+            clang:p cmake:p compiler-rt:p libsodium:p mesa:p nasm:p ninja:p nsis:p
+            opus:p pkgconf:p python:p x264:p
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: link/go.mod
+          cache-dependency-path: link/go.sum
+      - name: Add a virtual sound card # The runner has none.
+        uses: LABSN/sound-ci-helpers@19599c3a177e6420c061a473b5aa63d1bc73c925 # v1.0.6
+      - name: Build the app
+        shell: pwsh
+        env:
+          RUSTFLAGS: -C target-feature=+crt-static # Needs no Visual C++ runtime.
+        run: |
+          rustup update stable --no-self-update
+          cargo build --release --locked --manifest-path app/Cargo.toml
+          (Get-Command cargo).Source | Split-Path > cargo.txt
+          (Get-Command go).Source | Split-Path > go.txt
+      - name: Build the installer
+        run: |
+          PATH="$PATH:$(cygpath -u "$(tr -d '\r' < cargo.txt)"):$(cygpath -u "$(tr -d '\r' < go.txt)")"
+          packaging/windows/build.sh package app/target/release/cloudy.exe
+      - name: Test the programs
+        run: ctest --test-dir package/cloudy --output-on-failure
+      - name: Install
+        shell: pwsh
+        run: |
+          Start-Process package\output\Cloudy-Setup.exe /S -Wait
+          Get-ChildItem "$env:LOCALAPPDATA\Programs\Cloudy"
+      - name: Share and watch with the installed app
+        env:
+          GALLIUM_DRIVER: llvmpipe # Mesa's Direct3D driver ends the app on this runner.
+        run: |
+          installed="$(cygpath -u "$LOCALAPPDATA")/Programs/Cloudy"
+          # The runner has no graphics driver. Mesa draws with the CPU instead.
+          cp "$MINGW_PREFIX/bin/opengl32.dll" "$installed/"
+          python tests/windows_app.py "$installed" app-test
+          rm "$installed/opengl32.dll"
+      - name: Uninstall
+        shell: pwsh
+        run: |
+          $folder = "$env:LOCALAPPDATA\Programs\Cloudy"
+          Start-Process "$folder\uninstall.exe" "/S _?=$folder" -Wait
+          Remove-Item "$folder\uninstall.exe" -ErrorAction Ignore # It cannot delete itself with _?=.
+          if (Get-ChildItem $folder -ErrorAction Ignore) { Get-ChildItem $folder; exit 1 }
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: app-test
+          path: app-test/*.*
+      - name: Check with Microsoft Defender
+        shell: pwsh
+        run: packaging\windows\scan.ps1 package\output\Cloudy-Setup.exe
+      - uses: actions/upload-artifact@v7
+        with:
+          name: cloudy-windows
+          path: package/output
+          if-no-files-found: error
+
   release:
     name: Draft release
     if: github.ref_type == 'tag'
-    needs: build
+    needs: [build, windows]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
     steps:
       - uses: actions/download-artifact@v8
         with:
-          name: cloudy-linux
+          pattern: cloudy-*
+          merge-multiple: true # Both have the same source code of FFmpeg.
       - name: Create a draft for review
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" Cloudy-x86_64.AppImage* sources/* --draft \
+          case $GITHUB_REF_NAME in *-*) kind=--prerelease ;; *) kind= ;; esac # Such as v1.0.0-beta.1.
+          gh release create "$GITHUB_REF_NAME" Cloudy-* sources/* --draft $kind \
             --verify-tag --generate-notes --title "Cloudy $GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY"

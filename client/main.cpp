@@ -3,6 +3,7 @@
 #include "common/parent.hpp"
 #include "common/runtime.hpp"
 #include "media/raw_frame.hpp"
+#include "platform/timer.hpp"
 #include "platform/udp.hpp"
 #include "protocol/feedback.hpp"
 #include "protocol/viewer_name.hpp"
@@ -47,6 +48,7 @@ std::string take_name(int &argc, char **argv) {
 int main(int argc, char **argv) {
     try {
         cloudy::take_stop_on_eof(argc, argv);
+        const cloudy::TimerResolution timer_resolution;
         const auto network = cloudy::take_network_options(argc, argv, cloudy::SessionRole::receiver);
         const auto name = take_name(argc, argv);
         const bool with_sound = cloudy::take_flag(argc, argv, "--sound");
