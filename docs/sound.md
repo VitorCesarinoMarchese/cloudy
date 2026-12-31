@@ -13,11 +13,11 @@ video. `--h264-synthetic` with `--sound` sends a steady tone instead.
 
 ## What is shared
 
-The host links itself to every app that plays through PipeWire, next to the link to the
-speakers. What the sharer hears does not change. It leaves out:
+On Linux, the host links itself to every app that plays through PipeWire, next to the link to the
+speakers. [On Windows](windows.md#differences-from-linux), it records each program by itself. What the sharer hears does not change. It leaves out:
 
 - **Call apps**, by the names in [`voice_apps.hpp`](../capture/voice_apps.hpp): Discord and its
-  variants, TeamSpeak, Mumble, Zoom, Skype, Teams, Signal, Element, and any app whose stream is named
+  variants, TeamSpeak, Mumble, Zoom, Skype, Teams, Signal, Element, WhatsApp, and any app whose stream is named
   `WEBRTC VoiceEngine`. All of their sound is left out, also notifications.
 - **Cloudy's own playback**, so that two people who watch each other get no echo.
 - **Loopbacks and effects** such as EasyEffects, which repeat what the apps already play.
@@ -67,5 +67,8 @@ beeps, and one that calls itself Discord. On one laptop, in one run each:
 | Lost blocks repaired | none lost | 28 of 31 |
 
 Both sides shared one sound server with a short period there. Two real PCs, each with its own
-sound card, are likely slower, and that has not been measured. Also not tested: the real Discord app,
-games and headsets, and Windows, which has no sound yet.
+sound card, are likely slower, and that has not been measured.
+
+On two real PCs over Wi-Fi, a browser's video was heard for half a minute without lost blocks and
+with two short gaps. People who spoke in the real Discord app were not heard. Not tested: games.
+Sound on Windows has only been tested on [CI machines](windows.md#what-has-been-tested).

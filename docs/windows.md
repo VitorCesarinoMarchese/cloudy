@@ -1,7 +1,7 @@
 # Windows
 
-Screen capture, the synthetic host, the receiver with its preview window, software
-H.264, adaptive bitrate, and encrypted sessions build for Windows 10 or newer.
+[The app](app.md), screen capture, sound, the receiver, software H.264, adaptive bitrate, and
+encrypted sessions work on Windows 10 or newer, with or without Tailscale.
 `--codec nvidia` builds too, but has never run on Windows with an NVIDIA GPU. There is
 no GPU codec for Intel and AMD on Windows.
 
@@ -13,7 +13,7 @@ be removed. The codes stay in `%LOCALAPPDATA%\cloudy`.
 
 The installer has no paid signature, so Windows warns that it is from an unknown publisher:
 click **More info**, then **Run anyway**. The first time you share, Windows asks whether
-`cloudy-host` may use the network. Allow it, or your friend can't connect.
+`cloudy-link` or `cloudy-host` may use the network. Allow it, or your friend may not reach you.
 
 If Microsoft Defender instead says that the file has a virus, do not get around it. Defender once
 blocked a build of the installer as `Trojan:Win32/Wacatac`, with the ending `!ml` for a guess by machine
@@ -30,7 +30,7 @@ Like [the Linux download](download.md#how-it-works), it carries its own small FF
 Install [MSYS2](https://www.msys2.org), open its CLANG64 shell, and run:
 
 ```sh
-pacman -S --needed mingw-w64-clang-x86_64-{clang,cmake,ninja,pkgconf,ffmpeg,libsodium,sdl3,python}
+pacman -S --needed mingw-w64-clang-x86_64-{clang,cmake,ninja,pkgconf,ffmpeg,libsodium,opus,sdl3,python}
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build
 ctest --test-dir build --output-on-failure
@@ -44,6 +44,10 @@ shell, which has the needed DLLs on its path.
 - Capture uses DXGI Desktop Duplication. It takes the primary monitor without asking,
   while Linux shows a picker. Rotated monitors are refused. Windows delivers the mouse
   pointer apart from the picture, so the program draws it in.
+- [Sound](sound.md) comes from Windows, which can record single programs since Windows 10
+  version 2004. Cloudy records each program except voice apps and itself, and mixes them. Windows
+  records a program together with all those it started. So a program that started a voice app is
+  left out while that runs, as is the desktop with its notification sounds.
 - Key files get an access list that names only the current user. `cloudy-host` and
   `cloudy-client` refuse a key file that another ordinary account can read, as they
   refuse a mode other than 0600 on Linux.
@@ -65,9 +69,12 @@ The `dxgi-capture` test shows a small window in three known colors and finds eac
 in frames captured from the runner's desktop. That desktop is virtual and has no GPU.
 
 CI also installs `Cloudy-Setup.exe`, opens two copies of the app, and shares and watches with real
-mouse clicks (`tests/windows_app.py`). A stand-in for Tailscale gives the address of the same PC, and
-Mesa draws the window without a GPU. It checks that the viewer's window shows the video, that nothing
-keeps running afterwards, and that the uninstaller removes every file.
+mouse clicks and without Tailscale (`tests/windows_app.py`). Mesa draws the window without a GPU, and
+the sound goes to a virtual sound card. It checks that the video and the sound arrive, that
+nothing keeps running afterwards, and that the uninstaller removes every file.
+
+The `windows-sound` test plays tones from four programs named like two games, Discord, and
+Cloudy's own viewer. Both games must be recorded at their full volume, and the other two not at all.
 
 CI also streams between a native Windows build and a Linux build in WSL 2 on the same
 machine, in both directions (`tests/interop.py`). WSL 2 runs a real Linux kernel with
@@ -77,6 +84,7 @@ plaintext and encrypted.
 Not tested:
 
 - capture of a physical monitor or with a GPU driver, and its speed
+- a real sound card, the real Discord app, and real games
 - the preview window on a real display; CI uses SDL's dummy display
 - streaming between two physical machines, one Windows and one Linux
 - `--codec nvidia`; without a driver it stops with an error, as it should
