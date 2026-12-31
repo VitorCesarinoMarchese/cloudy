@@ -1,6 +1,7 @@
 #include "capture/capture.hpp"
 #include "capture/pointer.hpp"
 #include "common/runtime.hpp"
+#include "platform/windows_error.hpp"
 #include <d3d11.h>
 #include <dxgi1_2.h>
 #include <stdexcept>
@@ -9,15 +10,6 @@
 namespace cloudy {
 namespace {
 using Microsoft::WRL::ComPtr;
-[[noreturn]] void fail(const char *operation, HRESULT result) {
-    char code[16]{};
-    std::snprintf(code, sizeof(code), "0x%08lx", static_cast<unsigned long>(result));
-    throw std::runtime_error(std::string(operation) + " failed: " + code);
-}
-void check(HRESULT result, const char *operation) {
-    if (FAILED(result))
-        fail(operation, result);
-}
 // Desktop Duplication of the primary monitor. Each picture is copied once, from the
 // GPU to a texture that the CPU can read, which stays mapped while it is lent out. Windows
 // delivers the mouse pointer apart from the picture, so it is drawn into that texture.

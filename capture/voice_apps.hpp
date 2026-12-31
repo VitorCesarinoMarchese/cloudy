@@ -8,7 +8,7 @@ namespace cloudy {
 // Whether this program or stream name belongs to a call. Friends on that call would hear
 // their own voices again if its sound were shared.
 inline bool is_voice_app(std::string_view name) {
-    static constexpr std::array<std::string_view, 16> apps{"discord",
+    static constexpr std::array<std::string_view, 20> apps{"discord",
                                                            "vesktop",
                                                            "webcord",
                                                            "legcord",
@@ -23,6 +23,10 @@ inline bool is_voice_app(std::string_view name) {
                                                            "teams-for-linux",
                                                            "signal-desktop",
                                                            "element-desktop",
+                                                           "teams.exe",
+                                                           "signal.exe",
+                                                           "element.exe",
+                                                           "whatsapp",
                                                            "webrtc voiceengine"};
     std::string lower(name);
     std::ranges::transform(lower, lower.begin(),
