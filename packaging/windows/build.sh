@@ -26,7 +26,7 @@ download() { # URL SHA256 FILE
   fi
 }
 
-mkdir -p "$work/downloads" "$prefix/lib/pkgconfig" "$output/sources"
+mkdir -p "$work/downloads" "$prefix/include" "$prefix/lib/pkgconfig" "$output/sources"
 cd "$work/downloads"
 download "https://ffmpeg.org/releases/ffmpeg-$ffmpeg.tar.xz" $ffmpeg_sha256 "ffmpeg-$ffmpeg.tar.xz"
 download "https://github.com/FFmpeg/nv-codec-headers/releases/download/n$nvidia/nv-codec-headers-$nvidia.tar.gz" \
@@ -34,6 +34,7 @@ download "https://github.com/FFmpeg/nv-codec-headers/releases/download/n$nvidia/
 
 # The programs carry these, so that they need no DLLs besides those of Windows.
 cp "$system"/lib/lib{x264,sodium,opus}.a "$prefix/lib/"
+cp -r "$system/include/opus" "$prefix/include/"
 for library in x264 libsodium opus; do
   sed "s|^libdir=.*|libdir=$(cygpath -m "$prefix")/lib|; s|-DX264_API_IMPORTS||" \
     "$system/lib/pkgconfig/$library.pc" > "$prefix/lib/pkgconfig/$library.pc"
