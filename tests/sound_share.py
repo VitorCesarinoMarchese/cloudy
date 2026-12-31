@@ -1,7 +1,7 @@
 """Share sound between a private pair of null speakers. Nothing is heard, and the user's own
 sound server is not touched. One app plays beeps, and one that looks like Discord a steady tone.
 
-Needs pipewire and wireplumber 0.5, but no running session.
+Needs pipewire and wireplumber, but no running session.
 """
 import array
 import contextlib
@@ -41,6 +41,12 @@ NO_DEVICES = 'wireplumber.profiles = { main = { %s } }' % ' '.join(
     f'{monitor} = disabled' for monitor in
     ('monitor.alsa', 'monitor.alsa-midi', 'monitor.bluez', 'monitor.bluez-midi', 'monitor.v4l2',
      'monitor.libcamera'))
+# The same for wireplumber 0.4, which otherwise quits in a container, without systemd and D-Bus.
+OLD_NO_DEVICES = '''alsa_monitor.enabled = false
+v4l2_monitor.enabled = false
+libcamera_monitor.enabled = false
+default_access.properties["enable-flatpak-portal"] = false
+'''
 
 
 def tone(path, frequency, seconds, beeps):
@@ -112,7 +118,10 @@ def share(bad_network):
     with tempfile.TemporaryDirectory(prefix='cloudy-') as temporary, contextlib.ExitStack() as stack:
         home = pathlib.Path(temporary)
         for path, text in (('pipewire/pipewire.conf.d/speakers.conf', SPEAKERS),
-                           ('wireplumber/wireplumber.conf.d/devices.conf', NO_DEVICES)):
+                           ('wireplumber/wireplumber.conf.d/devices.conf', NO_DEVICES),
+                           ('wireplumber/main.lua.d/51-devices.lua', OLD_NO_DEVICES),
+                           ('wireplumber/bluetooth.lua.d/51-devices.lua',
+                            'bluez_monitor.enabled = false\n')):
             (home / path).parent.mkdir(parents=True)
             (home / path).write_text(text)
         environment = {key: value for key, value in os.environ.items()
