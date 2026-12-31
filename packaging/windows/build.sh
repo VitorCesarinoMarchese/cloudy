@@ -1,6 +1,6 @@
 #!/bin/bash
 # Builds Cloudy-Setup.exe in MSYS2's CLANG64 shell. See docs/windows.md.
-# Usage: build.sh WORK_DIRECTORY CLOUDY_EXE
+# Needs Go too. Usage: build.sh WORK_DIRECTORY CLOUDY_EXE
 # CLOUDY_EXE is the app, built by cargo with -C target-feature=+crt-static.
 set -euo pipefail
 source=$(cd "$(dirname "$0")/../.." && pwd)
@@ -33,8 +33,8 @@ download "https://github.com/FFmpeg/nv-codec-headers/releases/download/n$nvidia/
   $nvidia_sha256 "nv-codec-headers-$nvidia.tar.gz"
 
 # The programs carry these, so that they need no DLLs besides those of Windows.
-cp "$system/lib/libx264.a" "$system/lib/libsodium.a" "$prefix/lib/"
-for library in x264 libsodium; do
+cp "$system"/lib/lib{x264,sodium,opus}.a "$prefix/lib/"
+for library in x264 libsodium opus; do
   sed "s|^libdir=.*|libdir=$(cygpath -m "$prefix")/lib|; s|-DX264_API_IMPORTS||" \
     "$system/lib/pkgconfig/$library.pc" > "$prefix/lib/pkgconfig/$library.pc"
 done
@@ -61,11 +61,13 @@ fi
 cmake -S "$source" -B "$work/cloudy" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCLOUDY_RENDER=OFF \
   -DPKG_CONFIG_ARGN=--static -DCMAKE_EXE_LINKER_FLAGS=-static
 cmake --build "$work/cloudy"
+"$source/link/build.sh" "$work/link"
 
 rm -rf "$files"
 install -D -t "$files" "$work/cloudy"/cloudy-{host,client,keygen}.exe
+install "$work/link/cloudy-link.exe" "$files/"
 install "$app" "$files/cloudy.exe"
-strip "$files"/cloudy-*.exe
+strip "$files"/cloudy-{host,client,keygen}.exe
 install -m 644 "$source/packaging/windows/cloudy.ico" "$files/"
 for program in "$files"/*.exe; do # A DLL that came from MSYS2 would be missing elsewhere.
   if ldd "$program" | grep -F "$system/"; then
@@ -80,13 +82,15 @@ cp "$source/LICENSE" "$licenses/cloudy.txt"
 cp "$source/app/assets/DepartureMono-LICENSE.txt" "$licenses/departure-mono.txt"
 cp "$work/ffmpeg/COPYING.GPLv2" "$licenses/ffmpeg.txt"
 cp "$source/packaging/LICENSES.txt" "$licenses/README.txt"
-for package in libsodium libc++ crt; do
+for package in libsodium opus libc++ crt; do
   find "$system/share/licenses/$package" -type f | while read -r file; do
     cp "$file" "$licenses/$package-$(basename "$file").txt"
   done
 done
 python "$source/packaging/rust_licenses.py" "$source/app/Cargo.toml" x86_64-pc-windows-msvc \
   > "$licenses/rust-crates.txt"
+(cd "$source/link" && python "$source/packaging/go_licenses.py" "$(cygpath -m "$work/link/link.mod")" \
+  "$(cat "$work/link/tags")") > "$licenses/go-modules.txt"
 
 # The GPL asks for the source of x264 and FFmpeg next to the download.
 cp "$work/downloads/ffmpeg-$ffmpeg.tar.xz" "$output/sources/"
