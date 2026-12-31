@@ -100,7 +100,7 @@ curl --silent --show-error --fail --location --retry 3 --output "$output/sources
   "https://repo.msys2.org/mingw/sources/mingw-w64-x264-$x264.src.tar.zst"
 
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' "$source/app/Cargo.toml" | head -n 1 | tr -d '\r')
-makensis -V2 "-DVERSION=$version" "-DFILES=$(cygpath -w "$files")" "-DOUTPUT=$(cygpath -w "$output/Cloudy-Setup.exe")" \
+makensis -V2 "-DVERSION=$version" "-DNUMBERS=${version%%-*}.0" "-DFILES=$(cygpath -w "$files")" "-DOUTPUT=$(cygpath -w "$output/Cloudy-Setup.exe")" \
   "$(cygpath -w "$source/packaging/windows/installer.nsi")"
 cd "$output"
 sha256sum Cloudy-Setup.exe > Cloudy-Setup.exe.sha256

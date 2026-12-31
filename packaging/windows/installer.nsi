@@ -16,7 +16,7 @@ SetCompressor /SOLID lzma
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "English"
-VIProductVersion "${VERSION}.0"
+VIProductVersion "${NUMBERS}" ; Windows takes no words such as beta here.
 VIAddVersionKey "ProductName" "Cloudy"
 VIAddVersionKey "ProductVersion" "${VERSION}"
 VIAddVersionKey "FileVersion" "${VERSION}"

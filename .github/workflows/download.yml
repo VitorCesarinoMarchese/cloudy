@@ -112,17 +112,19 @@ jobs:
   release:
     name: Draft release
     if: github.ref_type == 'tag'
-    needs: build
+    needs: [build, windows]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
     steps:
       - uses: actions/download-artifact@v8
         with:
-          name: cloudy-linux
+          pattern: cloudy-*
+          merge-multiple: true # Both have the same source code of FFmpeg.
       - name: Create a draft for review
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" Cloudy-x86_64.AppImage* sources/* --draft \
+          case $GITHUB_REF_NAME in *-*) kind=--prerelease ;; *) kind= ;; esac # Such as v1.0.0-beta.1.
+          gh release create "$GITHUB_REF_NAME" Cloudy-* sources/* --draft $kind \
             --verify-tag --generate-notes --title "Cloudy $GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY"
