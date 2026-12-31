@@ -37,9 +37,31 @@ pub enum Connection {
     Tailscale,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Copy, Serialize, Deserialize)]
 struct Settings {
     connection: Connection,
+    #[serde(default = "Sound::default")]
+    sound: Sound,
+}
+
+/// Sound choices, for sharing and for watching.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub struct Sound {
+    /// Whether friends hear this PC.
+    pub share: bool,
+    /// How loud a friend's PC is here, in percent.
+    pub volume: u8,
+    pub muted: bool,
+}
+
+impl Default for Sound {
+    fn default() -> Self {
+        Self {
+            share: true,
+            volume: 100,
+            muted: false,
+        }
+    }
 }
 
 /// Those who already sent friends a code for Tailscale keep it until they choose otherwise.
@@ -52,7 +74,19 @@ pub fn connection() -> Connection {
 }
 
 pub fn save_connection(connection: Connection) -> Result<(), String> {
-    save(SETTINGS, &Settings { connection })
+    let sound = sound();
+    save(SETTINGS, &Settings { connection, sound })
+}
+
+pub fn sound() -> Sound {
+    load::<Settings>(SETTINGS)
+        .map(|settings| settings.sound)
+        .unwrap_or_default()
+}
+
+pub fn save_sound(sound: Sound) -> Result<(), String> {
+    let connection = connection();
+    save(SETTINGS, &Settings { connection, sound })
 }
 
 /// Someone who may watch this PC without asking.
@@ -342,6 +376,14 @@ pub fn forget_remembered() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn older_settings_share_sound() {
+        let old: Settings = serde_json::from_str(r#"{"connection": "tailscale"}"#).unwrap();
+        assert_eq!(old.connection, Connection::Tailscale);
+        assert_eq!(old.sound, Sound::default());
+        assert!(old.sound.share && !old.sound.muted);
+    }
 
     #[test]
     fn names_a_viewer() {

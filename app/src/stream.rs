@@ -4,7 +4,7 @@ use crate::{
     friends::{self, Friend, Place},
     guard,
     invite::Invite,
-    setup::{self, Connection, PORT, Share},
+    setup::{self, Connection, PORT, Share, Sound},
     video::Screen,
     viewers::Viewers,
 };
@@ -140,6 +140,9 @@ pub struct Stream {
     path: Option<Receiver<bool>>,
     hint: Option<Hint>,
     received: Received,
+    sound: Sound,
+    /// cloudy-host could not start the sound.
+    silent: bool,
 }
 
 impl Stream {
@@ -164,6 +167,8 @@ impl Stream {
             path: None,
             hint: None,
             received: Received::default(),
+            sound: setup::sound(),
+            silent: false,
         }
     }
 
@@ -235,10 +240,21 @@ impl Stream {
         .map(String::from)
         .into();
         arguments.push(text(key_file));
+        arguments.push("--sound".into());
         arguments.extend(self.name_file()?);
         let screen = Some(self.screen.clone());
         self.process = Some(start("cloudy-client", &arguments, screen, None, &self.context)?);
+        self.play(self.sound);
         Ok(())
+    }
+
+    /// Changes how loud the friend's sound is.
+    pub fn play(&mut self, sound: Sound) {
+        self.sound = sound;
+        if let Some(process) = &self.process {
+            let volume = if sound.muted { 0 } else { sound.volume };
+            process.speaker().tell(&format!("volume {volume}"));
+        }
     }
 
     fn prepare(&mut self, prepared: Prepared) -> Result<(), String> {
@@ -279,6 +295,9 @@ impl Stream {
         arguments.extend(["--codec", self.codec, "--listen", "--key-file"].map(String::from));
         arguments.push(text(key_file));
         arguments.extend(more.iter().map(|&option| option.into()));
+        if self.sound.share {
+            arguments.push("--sound".into());
+        }
         let (tap, lines) = channel();
         let process = start("cloudy-host", &arguments, None, Some(tap), &self.context)?;
         if more.contains(&"--ask-parent") {
@@ -315,7 +334,16 @@ impl Stream {
             let title = format!("{} wants to watch", ask.name);
             return (title, format!("They should read you {}.", ask.number));
         }
-        let (title, detail) = self.stage.text();
+        let (title, detail) = match self.stage.text() {
+            (title, _) if self.stage == Stage::Sharing && self.silent => {
+                (title, "They see that screen. The sound didn't start.")
+            }
+            (title, _) if self.stage == Stage::Sharing && self.sound.share => (
+                title,
+                "They see that screen and hear your apps, but not your voice chat.",
+            ),
+            text => text,
+        };
         match (self.stage, &self.hint) {
             (Stage::Sharing, _) if self.viewers.count() > 1 => (
                 format!("{} friends are watching", self.viewers.count()),
@@ -395,6 +423,7 @@ impl Stream {
         for line in self.process.as_mut().map(Process::lines).unwrap_or_default() {
             self.stage = if self.sharing {
                 self.viewers.follow(&line, &self.context);
+                self.silent |= line.starts_with("Sound: unavailable");
                 self.stage.after_host(&line)
             } else {
                 self.stage.after_viewer(&line, &mut self.received)
