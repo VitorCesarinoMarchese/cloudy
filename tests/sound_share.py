@@ -14,6 +14,7 @@ import re
 import select
 import shutil
 import socket
+import statistics
 import subprocess
 import sys
 import tempfile
@@ -215,10 +216,13 @@ def share(bad_network):
         return strength(samples[start_at + RATE // 50:start_at + RATE // 5], frequency)
 
 
-    last_here, last_there = begins(starts[-1]), starts[-1]
-    levels = {'game here': beep(here, last_here, GAME), 'game there': beep(there, last_there, GAME),
-              'call here': beep(here, last_here, CALL), 'call there': beep(there, last_there, CALL)}
-    delays = [(start_at - begins(start_at)) * 1000 / RATE for start_at in starts[1:]]
+    beginnings = [(begins(start_at), start_at) for start_at in starts[1:]]
+    # The middle one of the beeps, because a busy computer can interrupt the null speakers in one.
+    levels = {name: statistics.median(beep(samples, pair[side], frequency) for pair in beginnings)
+              for name, samples, side, frequency in (('game here', here, 0, GAME), ('game there', there, 1, GAME),
+                                                     ('call here', here, 0, CALL))}
+    levels['call there'] = max(beep(there, start_at, CALL) for start_at in starts[1:])  # Never heard.
+    delays = [(there_at - here_at) * 1000 / RATE for here_at, there_at in beginnings]
     stats = re.findall(r'(Sound [\w ]+): ([\d.]+)', received)[-6:]
     print('Bad network:' if bad_network else 'Good network:',
           ', '.join(f'{name} {value:.3f}' for name, value in levels.items()),
