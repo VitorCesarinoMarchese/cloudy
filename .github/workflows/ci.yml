@@ -97,8 +97,10 @@ jobs:
         include:
           - name: Release
             options: -DCMAKE_BUILD_TYPE=Release
+            jobs: 4
           - name: sanitizers # ASan and UBSan; LeakSanitizer does not support Windows.
             options: -DCMAKE_BUILD_TYPE=Debug -DCLOUDY_SANITIZE=ON
+            jobs: 1 # Streams lose frames when they share this slow build's CPU time.
     defaults:
       run:
         shell: msys2 {0}
@@ -119,7 +121,7 @@ jobs:
           cmake -S . -B build -G Ninja ${{ matrix.options }}
           cmake --build build
       - name: Test
-        run: ctest --test-dir build --output-on-failure -j 4
+        run: ctest --test-dir build --output-on-failure -j ${{ matrix.jobs }}
 
   interoperability:
     name: Windows and Linux

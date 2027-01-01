@@ -467,6 +467,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('build', type=pathlib.Path)
     parser.add_argument('--view', action='store_true', help='verify presentation using SDL dummy display')
+    parser.add_argument('--jobs', type=int, default=4, help='how many checks run at once')
     args = parser.parse_args()
     build = args.build.resolve()
 
@@ -479,7 +480,7 @@ def main():
                 run.close()
 
     # They mostly wait, so a few run at once. The longest come first.
-    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+    with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as pool:
         checks = [pool.submit(check, *scenario) for scenario in [
             (viewer_connects,), (network_outage, 4, True), (several_viewers,), (receiver_restart,),
             (network_outage, 1.5, False), (sender_restart,), (parent_decides,), (reject_keys,), (raw_heartbeat,)]]
