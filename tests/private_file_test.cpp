@@ -21,7 +21,7 @@ template <class Action> bool throws(Action action) {
 int main(int argc, char **argv) {
     try {
         require(argc == 2, "usage: private-file-test DIRECTORY");
-        const auto directory = std::filesystem::path(argv[1]) / "private-file-test";
+        const auto directory = std::filesystem::path(argv[1]) / "private-file-test-files"; // Not the name of this program.
         std::filesystem::remove_all(directory);
         std::filesystem::create_directory(directory);
         const auto path = (directory / "secret").string();
