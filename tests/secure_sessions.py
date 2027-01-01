@@ -1,7 +1,9 @@
 """Exercise production authenticated sessions without desktop capture or a real display."""
 import argparse
+import concurrent.futures
 import os
 import pathlib
+import random
 import re
 import socket
 import subprocess
@@ -180,6 +182,18 @@ class Proxy:
             raise self.error
 
 
+def unused_port():
+    # Below the ports that systems hand out, so that a test running alongside is not given it.
+    while True:
+        port = random.randrange(20000, 30000)
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+            try:
+                probe.bind(('127.0.0.1', port))
+                return port
+            except OSError:
+                continue
+
+
 def sender_restart(run):
     client, client_log, receiver = run.client(8)
     proxy = Proxy(receiver, inject=True)
@@ -206,7 +220,7 @@ def sender_restart(run):
 
 
 def receiver_restart(run):
-    first, first_log, receiver = run.client(3)
+    first, first_log, receiver = run.client(3, unused_port())  # For a receiver that is restarted on it.
     host, host_log = run.host(receiver, 270)
     first_text = run.finish(first, first_log)
     require(count(first_text, 'Validated') >= 30, first_text)
@@ -319,12 +333,6 @@ def raw_heartbeat(run):
 
 def viewers(text, what):
     return re.findall(rf'^Viewer {what}: 127\.0\.0\.1:(\d+)$', text, re.MULTILINE)
-
-
-def unused_port():
-    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
-        probe.bind(('127.0.0.1', 0))
-        return probe.getsockname()[1]
 
 
 def several_viewers(run):
@@ -460,20 +468,23 @@ def main():
     parser.add_argument('build', type=pathlib.Path)
     parser.add_argument('--view', action='store_true', help='verify presentation using SDL dummy display')
     args = parser.parse_args()
-    with tempfile.TemporaryDirectory(prefix='cloudy-secure-') as temporary:
-        run = Run(args.build.resolve(), pathlib.Path(temporary), args.view)
-        try:
-            sender_restart(run)
-            receiver_restart(run)
-            network_outage(run, 1.5, reconnects=False)
-            network_outage(run, 4, reconnects=True)
-            reject_keys(run)
-            raw_heartbeat(run)
-            viewer_connects(run)
-            several_viewers(run)
-            parent_decides(run)
-        finally:
-            run.close()
+    build = args.build.resolve()
+
+    def check(scenario, *arguments):
+        with tempfile.TemporaryDirectory(prefix='cloudy-secure-') as temporary:
+            run = Run(build, pathlib.Path(temporary), args.view)
+            try:
+                scenario(run, *arguments)
+            finally:
+                run.close()
+
+    # They mostly wait, so a few run at once. The longest come first.
+    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+        checks = [pool.submit(check, *scenario) for scenario in [
+            (viewer_connects,), (network_outage, 4, True), (several_viewers,), (receiver_restart,),
+            (network_outage, 1.5, False), (sender_restart,), (parent_decides,), (reject_keys,), (raw_heartbeat,)]]
+        for finished in concurrent.futures.as_completed(checks):
+            finished.result()
 
 
 if __name__ == '__main__':
