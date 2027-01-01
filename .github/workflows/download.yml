@@ -34,8 +34,45 @@ jobs:
           workspaces: app -> ../package/app
           cache-bin: false
           save-if: ${{ github.ref == 'refs/heads/main' }} # Pull requests can read it.
+      - name: Find the versions that FFmpeg is built with
+        id: versions
+        run: echo "key=$(dpkg-query -W gcc libx264-dev libva-dev libdrm-dev libc6-dev | sha256sum | cut -c 1-16)" >> "$GITHUB_OUTPUT"
+      - name: Restore FFmpeg
+        id: ffmpeg
+        uses: actions/cache/restore@v6
+        if: github.ref_type != 'tag'
+        with:
+          path: |
+            package/prefix
+            package/ffmpeg/COPYING.GPLv2
+          key: ffmpeg-linux-${{ hashFiles('packaging/linux/build.sh') }}-${{ steps.versions.outputs.key }}
+      - name: Restore Go's packages
+        id: go
+        uses: actions/cache/restore@v6
+        if: github.ref_type != 'tag'
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: go-download-linux-${{ hashFiles('packaging/linux/build.sh', 'link/go.sum', 'link/*.patch') }}
       - name: Build
         run: packaging/linux/build.sh package
+      - name: Save FFmpeg
+        uses: actions/cache/save@v6
+        if: github.ref == 'refs/heads/main' && steps.ffmpeg.outputs.cache-hit != 'true'
+        with:
+          path: |
+            package/prefix
+            package/ffmpeg/COPYING.GPLv2
+          key: ${{ steps.ffmpeg.outputs.cache-primary-key }}
+      - name: Save Go's packages
+        uses: actions/cache/save@v6
+        if: github.ref == 'refs/heads/main' && steps.go.outputs.cache-hit != 'true'
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: ${{ steps.go.outputs.cache-primary-key }}
       - name: Test
         run: ctest --test-dir package/cloudy --output-on-failure -j 4
       - uses: actions/upload-artifact@v7
@@ -52,22 +89,7 @@ jobs:
       run:
         shell: msys2 {0}
     steps:
-      - uses: msys2/setup-msys2@v2
-        with:
-          msystem: CLANG64
-          update: true
-          cache: false # Saving and restoring it takes longer than downloading the packages.
-          install: diffutils make patch
-          pacboy: >-
-            clang:p cmake:p compiler-rt:p libsodium:p mesa:p nasm:p ninja:p nsis:p
-            opus:p pkgconf:p python:p x264:p
       - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
-        with:
-          go-version-file: link/go.mod
-          cache-dependency-path: link/go.sum
-      - name: Add a virtual sound card # The runner has none.
-        uses: LABSN/sound-ci-helpers@19599c3a177e6420c061a473b5aa63d1bc73c925 # v1.0.6
       - name: Update Rust
         shell: pwsh
         run: rustup update stable --no-self-update
@@ -78,18 +100,60 @@ jobs:
           workspaces: app
           cache-bin: false
           save-if: ${{ github.ref == 'refs/heads/main' }} # Pull requests can read it.
-      - name: Build the app
-        shell: pwsh
+      - name: Build the app while the next steps install the rest
+        shell: pwsh # Installing MSYS2 ends every program that uses its runtime, such as Git's bash.
         env:
           RUSTFLAGS: -C target-feature=+crt-static # Needs no Visual C++ runtime.
         run: |
-          cargo build --release --locked --manifest-path app/Cargo.toml
-          (Get-Command cargo).Source | Split-Path > cargo.txt
-          (Get-Command go).Source | Split-Path > go.txt
+          Start-Process pwsh -WindowStyle Hidden -ArgumentList '-NoProfile', '-Command',
+            'cargo build --release --locked --manifest-path app/Cargo.toml *> app.log; Set-Content app.status $LASTEXITCODE'
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: CLANG64
+          update: true
+          cache: false # Saving and restoring it takes longer than downloading the packages.
+          install: diffutils make patch
+          pacboy: >-
+            clang:p cmake:p compiler-rt:p libsodium:p mesa:p nasm:p ninja:p nsis:p
+            opus:p pkgconf:p python:p x264:p
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: link/go.mod
+          cache-dependency-path: link/go.sum
+      - name: Add a virtual sound card # The runner has none.
+        uses: LABSN/sound-ci-helpers@19599c3a177e6420c061a473b5aa63d1bc73c925 # v1.0.6
+      - name: Wait for the app
+        shell: bash
+        run: |
+          for second in {1..600}; do [ -s app.status ] && break; sleep 1; done
+          cat app.log
+          [ "$(tr -d '\r' < app.status)" = 0 ]
+          cygpath -w "$(dirname "$(command -v cargo)")" > cargo.txt
+          cygpath -w "$(dirname "$(command -v go)")" > go.txt
+      - name: Find the versions that FFmpeg is built with
+        id: versions
+        run: echo "key=$(pacman -Q | grep -E 'clang|x264|crt|headers|winpthreads' | sha256sum | cut -c 1-16)" >> "$GITHUB_OUTPUT"
+      - name: Restore FFmpeg
+        id: ffmpeg
+        uses: actions/cache/restore@v6
+        if: github.ref_type != 'tag'
+        with:
+          path: |
+            package/prefix
+            package/ffmpeg/COPYING.GPLv2
+          key: ffmpeg-windows-${{ hashFiles('packaging/windows/build.sh') }}-${{ steps.versions.outputs.key }}
       - name: Build the installer
         run: |
           PATH="$PATH:$(cygpath -u "$(tr -d '\r' < cargo.txt)"):$(cygpath -u "$(tr -d '\r' < go.txt)")"
           packaging/windows/build.sh package app/target/release/cloudy.exe
+      - name: Save FFmpeg
+        uses: actions/cache/save@v6
+        if: github.ref == 'refs/heads/main' && steps.ffmpeg.outputs.cache-hit != 'true'
+        with:
+          path: |
+            package/prefix
+            package/ffmpeg/COPYING.GPLv2
+          key: ${{ steps.ffmpeg.outputs.cache-primary-key }}
       - name: Test the programs
         run: ctest --test-dir package/cloudy --output-on-failure -j 4
       - name: Install
